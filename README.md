@@ -16,6 +16,7 @@
 <p align="center">
   <a href="#get-started">Get started</a> ·
   <a href="#import-from-hermes">Import from Hermes</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="docs/runtimes.md">Runtime guide</a> ·
   <a href="#know-before-you-start">Safety and privacy</a>
 </p>
