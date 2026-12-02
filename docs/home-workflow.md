@@ -51,14 +51,15 @@ opencode  # or pi, codex, or claude
 
 A runtime argument can be a registered name or a path. Use `./helper` for a relative path rather than a name. `config helper --runtime codex` changes the launch default without removing other harnesses' files; use a clean tracked tree and review the resulting change. `config --sync` preserves unrelated supported native settings but refuses conflicting edits to content it owns. It does not reload an active session.
 
-For a separate project, select it explicitly rather than copying Home files:
+For a separate project, select it explicitly rather than copying Home files. Project support is adapter-specific. Codex and Claude Code put private Home identity and skill text in process arguments that other local users or process monitors may read. For those adapters, pass `--allow-context-in-argv` only if you accept that exposure; otherwise launch from the Home root.
+
+The OpenCode `helper` from the example above does not need that flag. Preview the project launch first:
 
 ```sh
 soulsteads run helper --project /path/to/project --dry-run
-soulsteads run helper --project /path/to/project --allow-context-in-argv
 ```
 
-Project support is adapter-specific. Codex and Claude Code require `--allow-context-in-argv` because project launch puts private Home identity and skill text in process arguments that other local users or process monitors may read. Home identity and skills are selected where the adapter supports it; the project's trust, native configuration, MCP/provider settings, authentication, and session state remain native. See [separate-project launch](runtimes.md#separate-project-launch) and [native acceptance](native-acceptance.md).
+After reviewing the preview, omit `--dry-run` to launch OpenCode. The project's trust, native configuration, MCP/provider settings, authentication, and session state remain native. See [separate-project launch](runtimes.md#separate-project-launch) and [native acceptance](native-acceptance.md).
 
 Use `soulsteads capabilities` or `soulsteads capabilities --runtime pi` to inspect supported mappings and qualification limits without probing installed runtimes. See the [capability matrix](runtimes.md#capability-matrix) for current limits.
 
