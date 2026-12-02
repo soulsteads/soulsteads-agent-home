@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <strong>Define your agent once. Keep its files under your control.</strong><br/>
-  Define your agent once. Generate native configuration for your chosen harness.
+  <strong>Define your agent once. Keep its identity when you switch compatible harnesses.</strong><br/>
+  Version your agent files in local Git and generate native settings for a supported harness.
 </p>
 
 <p align="center">
@@ -22,6 +22,12 @@
 </p>
 
 ---
+
+[![CI](https://github.com/soulsteads/soulsteads-agent-home/actions/workflows/test.yml/badge.svg)](https://github.com/soulsteads/soulsteads-agent-home/actions/workflows/test.yml) · [Release v0.3.0](https://github.com/soulsteads/soulsteads-agent-home/releases/tag/v0.3.0)
+
+[Ecosystem](https://soulsteads.github.io/soulsteads/#agent-home)
+
+**[See one Home prepare OpenCode and Codex launch commands](https://github.com/soulsteads/soulsteads/blob/main/examples/adoption/README.md#agent-home-change-the-default-harness-keep-the-same-identity)**. This checks native files and launch previews, not live inference or session migration.
 
 ## Why Agent Home?
 
@@ -436,6 +442,13 @@ uv build --out-dir /tmp/soulsteads-dist
 Tests create disposable homes and real local Git repositories. They do not invoke
 paid model calls, copy private agents, or mutate user-level runtime configuration.
 
+
+## Ecosystem and contributions
+
+Use Agent Home on its own. Add [Agent Messaging](https://github.com/soulsteads/soulsteads-agent-messaging) for chat access, or [Agent Skillstore](https://github.com/soulsteads/soulsteads-agent-skillstore) to review skills before importing them into a tracked Home.
+See the [Soulsteads lineup](https://soulsteads.github.io/soulsteads/) for other components.
+
+For planned or in-review changes, see the [issue tracker](https://github.com/soulsteads/soulsteads-agent-home/issues) and [open pull requests](https://github.com/soulsteads/soulsteads-agent-home/pulls). Test changes with disposable state and include the version, platform, and a minimal reproduction. Do not include private logs, credentials, or agent files.
 
 ## License
 
