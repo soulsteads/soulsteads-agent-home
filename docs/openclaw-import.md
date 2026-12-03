@@ -16,3 +16,9 @@ Inspection is the default. It reports selected files and skills, fixed categorie
 - Other skill roots, models, provider credentials, MCP servers, plugins, permissions, sessions, messaging bindings, schedules, and external memory stay with the source. This command does not verify feature parity or run either agent.
 
 Repeat the inspected command with `--apply` to create the Home. Apply reads the source again, so keep the selected files unchanged between inspection and apply. Application needs Linux `renameat2`, refuses an existing destination, and never overwrites the source. Provenance is stored under `.runtime/openclaw/` (ignored by Git). Run `soulsteads verify /path/to/new-home` and review native instructions, skills, permissions, and authentication before starting a session. A live handoff is a separate operation.
+
+For a short checklist, run `soulsteads verify /path/to/new-home --format text`.
+It separates current offline checks from the documents and exclusions recorded
+at import. It does not reopen the source, check model access, or launch the agent.
+JSON remains the default for scripts. If the import history cannot be read, the
+report does not infer that the original setup was transferred.

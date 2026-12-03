@@ -28,10 +28,57 @@ def _json(raw):
     return json.loads(raw, object_pairs_hook=pairs, parse_constant=constant)
 
 
+def _openclaw_history(home):
+    from .openclaw_import import NOT_TRANSFERRED, PORTABLE_DOCUMENTS
+
+    unavailable = {"status": "unavailable"}
+    try:
+        # Optional history has its own snapshot, not the structural check's status.
+        snap = Snapshot()
+        raw = snap.read(home / ".runtime/openclaw/IMPORT-RECEIPT.json")
+        snap.verify()
+        if raw is None:
+            return None
+        receipt = _json(raw)
+    except (OSError, core.HomeError, ValueError, RecursionError):
+        return unavailable
+    if (
+        not isinstance(receipt, dict)
+        or type(receipt.get("schema_version")) is not int
+        or receipt["schema_version"] != 1
+        or receipt.get("source") != "openclaw-workspace"
+        or receipt.get("status") != "imported"
+        or receipt.get("activation_ready") is not False
+        or receipt.get("not_transferred") != list(NOT_TRANSFERRED)
+    ):
+        return unavailable
+    files = receipt.get("files")
+    if (
+        not isinstance(files, list)
+        or len(files) > len(PORTABLE_DOCUMENTS)
+        or any(name not in PORTABLE_DOCUMENTS for name in files)
+        or files != sorted(set(files))
+    ):
+        return unavailable
+    memory = receipt.get("curated_memory")
+    if memory not in ("selected", "not-selected", "missing") or (
+        ("MEMORY.md" in files) != (memory == "selected")
+    ):
+        return unavailable
+    return {
+        "status": "recorded",
+        "imported_documents": files,
+        "not_transferred": list(NOT_TRANSFERRED),
+        "next_action": "Before first launch, confirm model access and review native tool permissions.",
+    }
+
+
 def verify_home(home, probe_versions=False, *, check_credentials=True):
     """Return content-free findings; success is not runtime or privacy certification."""
     findings = []
     adapters = []
+    runtime = None
+    history_home = None
 
     def add(identifier, status, consequence, next_action):
         findings.append(
@@ -49,6 +96,7 @@ def verify_home(home, probe_versions=False, *, check_credentials=True):
         home = _absolute(Path(home))
         snap = Snapshot()
         snap.directory(home)
+        history_home = home
         snap.directory(home / ".git")
         manifest = _json(snap.read(home / "soulsteads.json") or b"null")
         if (
@@ -388,6 +436,7 @@ def verify_home(home, probe_versions=False, *, check_credentials=True):
             else "passed"
         ),
         "activation_ready": False,
+        "selected_runtime": runtime,
         "native_adapters": adapters,
         "findings": findings,
         "not_verified": [
@@ -399,6 +448,10 @@ def verify_home(home, probe_versions=False, *, check_credentials=True):
             "secret-content",
         ],
     }
+    if history_home is not None:
+        openclaw_migration = _openclaw_history(history_home)
+        if openclaw_migration is not None:
+            report["openclaw_migration"] = openclaw_migration
     if probe_versions:
         from .version_probe import probe_all
 

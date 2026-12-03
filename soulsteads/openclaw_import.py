@@ -13,6 +13,12 @@ from .runtimes import RUNTIMES
 from .skill_conversion import convert_skill
 
 _PORTABLE_FIELDS = {"name", "description", "license", "compatibility", "metadata"}
+PORTABLE_DOCUMENTS = ("AGENTS.md", "SOUL.md", "USER.md", "MEMORY.md")
+NOT_TRANSFERRED = (
+    "IDENTITY.md", "daily-memory", "unselected-and-external-skills", "gateway-config",
+    "model-and-permissions", "mcp-and-plugins", "sessions", "schedules", "messaging",
+    "credentials", "external-memory",
+)
 
 
 def _skills(workspace, names, snapshot):
@@ -80,10 +86,9 @@ def _plan(name, workspace, runtime, *, include_memory=False, skills=()):
     snapshot = Snapshot()
     snapshot.directory(workspace)
     documents = {}
-    filenames = ["AGENTS.md", "SOUL.md", "USER.md"]
-    if include_memory:
-        filenames.append("MEMORY.md")
-    for filename in filenames:
+    for filename in PORTABLE_DOCUMENTS:
+        if filename == "MEMORY.md" and not include_memory:
+            continue
         raw = snapshot.read(workspace / filename)
         if raw is not None:
             raw.decode("utf-8")
@@ -102,11 +107,7 @@ def _plan(name, workspace, runtime, *, include_memory=False, skills=()):
         "curated_memory": "not-selected" if not include_memory else (
             "selected" if "MEMORY.md" in documents else "missing"
         ),
-        "not_transferred": [
-            "IDENTITY.md", "daily-memory", "unselected-and-external-skills", "gateway-config",
-            "model-and-permissions", "mcp-and-plugins", "sessions", "schedules", "messaging",
-            "credentials", "external-memory",
-        ],
+        "not_transferred": list(NOT_TRANSFERRED),
         "unsupported": [],
         "activation_ready": False,
         "status": "inspected",
