@@ -115,6 +115,10 @@ def parser():
     )
     verify.add_argument("agent")
     verify.add_argument(
+        "--format", choices=("json", "text"), default="json",
+        help="Output JSON (default) or a human-readable summary",
+    )
+    verify.add_argument(
         "--probe-versions",
         action="store_true",
         help="Also run each installed harness's version command (read-only, opt-in)",
@@ -582,6 +586,36 @@ def _settings_main(args):
     return 0
 
 
+def _verify_text(report):
+    lines = [f"Home checks (offline): {report['status']}"]
+    for status in ("failed", "needs-review"):
+        for finding in report["findings"]:
+            if finding["status"] == status:
+                lines.append(f"{status}: {finding['consequence']} {finding['next_action']}")
+    if report["selected_runtime"]:
+        lines.append(f"Selected runtime: {report['selected_runtime']} (execution not tested)")
+    migration = report.get("openclaw_migration")
+    if migration is not None:
+        if migration["status"] == "unavailable":
+            lines.append("OpenClaw import history: could not be checked.")
+        else:
+            files = ", ".join(migration["imported_documents"]) or "none"
+            lines.append(f"OpenClaw import history: copied documents: {files}")
+            lines.append(migration["next_action"])
+            omitted = ", ".join(item.replace("-", " ") for item in migration["not_transferred"])
+            lines.append(f"Not transferred at import: {omitted}")
+    probe = report.get("version_probe")
+    if probe is not None:
+        lines.append("Version probes (--version only; not live qualification):")
+        for result in probe["results"]:
+            version = f" {result['installed_version']}" if result["installed_version"] else ""
+            reason = f" ({result['reason']})" if result.get("reason") else ""
+            lines.append(f"  {result['runtime']}{version}: {result['status']}{reason}")
+    labels = ", ".join(item.replace("-", " ") for item in report["not_verified"])
+    lines.append(f"Not tested: {labels}")
+    return "\n".join(lines)
+
+
 def main(argv=None):
     raw = list(sys.argv[1:] if argv is None else argv)
     extra = []
@@ -665,7 +699,7 @@ def main(argv=None):
                 args.probe_versions,
                 check_credentials=not args.no_credential_check,
             )
-            print(json.dumps(report, indent=2))
+            print(_verify_text(report) if args.format == "text" else json.dumps(report, indent=2))
             return 1 if report["status"] == "failed" else 0
         elif args.command == "create":
             print(

@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -61,6 +62,126 @@ class OpenClawImportTests(unittest.TestCase):
             self.assertFalse((self.target / name).exists())
         self.assertEqual(core._git(self.target, 'status', '--porcelain').stdout, '')
         self.assertTrue((self.source / 'memory/daily.md').exists())
+
+    def verify(self, *flags):
+        return subprocess.run(
+            [sys.executable, '-m', 'soulsteads', 'verify', str(self.target), *flags],
+            cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True,
+            timeout=15, check=False,
+        )
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    def test_verify_reports_historical_openclaw_import_without_source_access(self):
+        status, out, err = self.call('--apply')
+        self.assertEqual((status, err), (0, ''))
+        imported = json.loads(out)
+        self.source.rename(self.root / 'archived-workspace')
+
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report['status'], 'passed')
+        self.assertEqual(report['scope'], 'offline-structural')
+        self.assertFalse(report['activation_ready'])
+        self.assertIn('runtime-execution', report['not_verified'])
+        self.assertIn('openclaw_migration', report)
+        migration = report['openclaw_migration']
+        self.assertEqual(migration['status'], 'recorded')
+        self.assertEqual(migration['imported_documents'], imported['files'])
+        self.assertEqual(migration['not_transferred'], imported['not_transferred'])
+        self.assertIn('confirm model access', migration['next_action'])
+        self.assertNotIn(str(self.root), result.stdout)
+        self.assertNotIn('private fixture', result.stdout)
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    def test_verify_reports_unavailable_openclaw_history_without_echoing_invalid_values(self):
+        status, _, err = self.call('--apply')
+        self.assertEqual((status, err), (0, ''))
+        receipt = self.target / '.runtime/openclaw/IMPORT-RECEIPT.json'
+        legitimate = receipt.read_bytes()
+        bad = json.loads(legitimate)
+        bad['files'] = ['PRIVATE_DOCUMENT_SENTINEL']
+        for body in (b'{', json.dumps(bad).encode(), b'{"status":1,"status":2}'):
+            with self.subTest(body=body):
+                receipt.write_bytes(body)
+                result = self.verify()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report['status'], 'passed')
+                self.assertEqual(report.get('openclaw_migration'), {'status': 'unavailable'})
+                self.assertNotIn('PRIVATE_DOCUMENT_SENTINEL', result.stdout)
+                self.assertEqual(receipt.read_bytes(), body)
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    def test_verify_rejects_conflicting_curated_memory_history(self):
+        status, _, err = self.call('--apply', '--include-memory')
+        self.assertEqual((status, err), (0, ''))
+        receipt = self.target / '.runtime/openclaw/IMPORT-RECEIPT.json'
+        data = json.loads(receipt.read_bytes())
+        good = self.verify()
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertIn('MEMORY.md', json.loads(good.stdout)['openclaw_migration']['imported_documents'])
+
+        data['curated_memory'] = 'not-selected'
+        receipt.write_text(json.dumps(data), encoding='utf-8')
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout).get('openclaw_migration'), {'status': 'unavailable'})
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    def test_verify_does_not_follow_a_linked_openclaw_receipt(self):
+        status, _, err = self.call('--apply')
+        self.assertEqual((status, err), (0, ''))
+        receipt = self.target / '.runtime/openclaw/IMPORT-RECEIPT.json'
+        outside = self.root / 'outside-receipt'
+        receipt.rename(outside)
+        receipt.symlink_to(outside)
+
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report['status'], 'passed')
+        self.assertEqual(report.get('openclaw_migration'), {'status': 'unavailable'})
+        self.assertIn('private-storage', {finding['id'] for finding in report['findings']})
+        self.assertNotIn(str(self.root), result.stdout)
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    def test_verify_keeps_openclaw_history_when_structural_checks_fail(self):
+        status, _, err = self.call('--apply')
+        self.assertEqual((status, err), (0, ''))
+        (self.target / '.git/index').write_bytes(b'invalid index')
+
+        result = self.verify()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report['status'], 'failed')
+        self.assertEqual(report.get('openclaw_migration', {}).get('status'), 'recorded')
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    def test_verify_text_summary_is_opt_in_and_preserves_exit_codes(self):
+        status, _, err = self.call('--apply')
+        self.assertEqual((status, err), (0, ''))
+        default = self.verify()
+        explicit = self.verify('--format', 'json')
+        self.assertEqual((explicit.returncode, explicit.stdout), (0, default.stdout))
+        self.assertIn('openclaw_migration', json.loads(default.stdout))
+
+        result = self.verify('--format', 'text')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Home checks (offline): passed', result.stdout)
+        self.assertIn('Selected runtime: pi (execution not tested)', result.stdout)
+        self.assertIn('OpenClaw import history: copied documents: AGENTS.md, SOUL.md, USER.md', result.stdout)
+        self.assertIn('Before first launch, confirm model access', result.stdout)
+        self.assertIn('Not transferred at import:', result.stdout)
+        self.assertNotIn(str(self.root), result.stdout)
+
+        (self.target / 'MEMORY.md').unlink()
+        failure = self.verify('--format', 'text')
+        self.assertEqual(failure.returncode, 1, failure.stderr)
+        self.assertIn('Home checks (offline): failed', failure.stdout)
+        self.assertIn('Restore the required Home documents.', failure.stdout)
+        self.assertLess(failure.stdout.index('Restore the required Home documents.'),
+                        failure.stdout.index('Not tested:'))
 
     def test_apply_refuses_existing_destination(self):
         self.target.mkdir(mode=0o700)
