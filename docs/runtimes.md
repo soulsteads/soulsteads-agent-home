@@ -588,6 +588,19 @@ qualification. Older clients without those events cannot provide this automation
 
 `soulsteads run helper --project /path/to/project` selects a separate working
 repository while carrying the selected Home's identity and skill guidance.
+
+For OpenCode, a separate-project launch uses the last generated identity bundle,
+not the current `SOUL.md`, `USER.md`, or `MEMORY.md` directly. After editing any
+of those canonical files, sync the Home before starting a fresh project session:
+
+```sh
+soulsteads config helper --sync
+soulsteads run helper --project /path/to/project
+```
+
+Without sync, a fresh project session can still receive the older identity bundle.
+Launching does not rewrite the bundle or the project's configuration.
+
 `prepare_launch(home, runtime, project, extra=())` returns the native arguments,
 child environment and project working directory; extra arguments stay literal.
 For OpenCode/Pi it returns an explicit resource lease: keep the returned object
