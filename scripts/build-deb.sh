@@ -130,6 +130,11 @@ EOF
 } > "$stage/usr/share/doc/$PACKAGE/copyright"
 install -m 0644 "$ROOT/NOTICE" "$stage/usr/share/doc/$PACKAGE/NOTICE"
 
+# Package directory modes must not depend on the caller's umask. The enclosing
+# mktemp work root stays private (0700); normalize the package root and every
+# directory inside it to 0755, including nested wheel paths.
+find "$stage" -type d -exec chmod 0755 {} +
+
 # A binary package must remain inert: no maintainer scripts, units, or activation hooks.
 test ! -e "$stage/DEBIAN/preinst"
 test ! -e "$stage/DEBIAN/postinst"
