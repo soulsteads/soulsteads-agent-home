@@ -135,6 +135,26 @@ class CoreTests(unittest.TestCase):
                 (home / "SOUL.md").read_text(encoding="utf-8"), original_soul
             )
 
+    def test_revert_restores_crlf_settings_bytes(self) -> None:
+        with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
+            home = create(
+                "ada", "pi", base=Path(temporary) / "agents", with_skills=False
+            )
+            subprocess.run(
+                ["git", "-C", str(home), "config", "core.autocrlf", "false"],
+                check=True,
+            )
+            settings = home / ".pi" / "settings.json"
+            original = b'{\r\n  "defaultModel": "qa-baseline"\r\n}\r\n'
+            settings.write_bytes(original)
+            baseline = commit(home, "Baseline native Pi settings")
+            settings.write_bytes(b'{\r\n  "defaultModel": "qa-updated"\r\n}\r\n')
+            commit(home, "Change model")
+            restored = revert(home, baseline)
+            self.assertNotEqual(restored, baseline)
+            self.assertEqual(settings.read_bytes(), original)
+            self.assertIn(f"Restore {baseline}", history(home))
+
     def test_load_reads_only_standalone_manifest(self) -> None:
         with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
             home = create("ada", "opencode", base=Path(temporary) / "agents")
