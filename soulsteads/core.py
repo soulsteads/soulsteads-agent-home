@@ -74,21 +74,24 @@ def _render(runtime: str) -> dict[str, str]:
 
 
 def _git(
-    home: Path, *args: str, check: bool = True
-) -> subprocess.CompletedProcess[str]:
+    home: Path, *args: str, check: bool = True, text: bool = True
+) -> subprocess.CompletedProcess:
     environment = os.environ.copy()
     for key in list(environment):
         if key.startswith("GIT_"):
             environment.pop(key)
     result = subprocess.run(
         ["git", "-C", str(home), "-c", "core.hooksPath=/dev/null", *args],
-        text=True,
+        text=text,
         capture_output=True,
         check=False,
         env=environment,
     )
     if check and result.returncode:
-        raise HomeError(result.stderr.strip() or "Git command failed")
+        stderr = result.stderr
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", "replace")
+        raise HomeError(stderr.strip() or "Git command failed")
     return result
 
 
@@ -328,7 +331,9 @@ def revert(home: Path, revision: str) -> str:
         _error("historical tree contains unsafe paths")
     if not changed:
         _error("revision is already checked out")
-    patch = _git(home, "diff", "--binary", revision, "HEAD").stdout
+    # Keep the reverse patch in bytes. Text mode rewrites CRLF as LF, and
+    # git apply then rejects a settings file stored with Windows line endings.
+    patch = _git(home, "diff", "--binary", revision, "HEAD", text=False).stdout
     applied = subprocess.run(
         [
             "git",
@@ -341,13 +346,13 @@ def revert(home: Path, revision: str) -> str:
             "--index",
         ],
         input=patch,
-        text=True,
         capture_output=True,
         check=False,
         env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
     )
     if applied.returncode:
-        raise HomeError(f"cannot restore revision: {applied.stderr.strip()}")
+        detail = applied.stderr.decode("utf-8", "replace").strip()
+        raise HomeError(f"cannot restore revision: {detail}")
     _git(home, "commit", "-m", f"Restore {revision}")
     return _git(home, "rev-parse", "HEAD").stdout.strip()
 
