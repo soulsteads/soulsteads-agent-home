@@ -259,6 +259,9 @@ def update_jsonc(text: str, edits: list[tuple[tuple[str, ...], Any]]) -> str:
                 if close is None:
                     raise HomeError("invalid JSONC object")
                 line_start = result.rfind("\n", 0, close) + 1
+                # Reuse the preceding line break, or the next one on the first line.
+                newline_at = line_start - 1 if line_start else result.find("\n", close)
+                newline = "\r\n" if newline_at > 0 and result[newline_at - 1] == "\r" else "\n"
                 base_indent = re.match(r"[ \\t]*", result[line_start:close]).group(0)
                 child_indent = base_indent + "  "
                 has_items = bool(table)
@@ -275,12 +278,12 @@ def update_jsonc(text: str, edits: list[tuple[tuple[str, ...], Any]]) -> str:
                         result = result[:last_end] + "," + result[last_end:]
                         close += 1
                 insertion = (
-                    "\n"
+                    newline
                     + child_indent
                     + json.dumps(key)
                     + ": "
                     + json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-                    + "\n"
+                    + newline
                     + base_indent
                 )
                 result = result[:close] + insertion + result[close:]

@@ -304,6 +304,26 @@ class SettingsReviewRegressions(unittest.TestCase):
         )
         return home
 
+    def test_opencode_jsonc_plan_apply_preserves_crlf(self):
+        home = self.home("crlf-settings", "opencode")
+        (home / "opencode.json").unlink()
+        path = home / "opencode.jsonc"
+        original = b'{\r\n  // keep this comment\r\n  "model": "test/model"\r\n}\r\n'
+        path.write_bytes(original)
+
+        plan = settings.plan_changes(
+            home, "opencode", [{"op": "set", "path": "/share", "value": "manual"}]
+        )
+        self.assertEqual(path.read_bytes(), original)
+        settings.apply_plan(home, json.loads(json.dumps(plan)))
+
+        changed = path.read_bytes()
+        self.assertEqual(changed.count(b"\r\n"), original.count(b"\r\n") + 2)
+        self.assertNotIn(b"\n", changed.replace(b"\r\n", b""))
+        self.assertIn(b"// keep this comment\r\n", changed)
+        self.assertIn(b'"share": "manual"', changed)
+        self.assertFalse((home / "opencode.json").exists())
+
     def test_jsonc_native_refresh_refuses_without_publishing_conflicting_json(self):
         home = self.jsonc_home("jsonc-refresh")
         before = {
