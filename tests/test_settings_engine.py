@@ -52,6 +52,26 @@ class SettingsFormatTests(unittest.TestCase):
         self.assertNotIn('"model"', deleted)
         self.assertTrue(parse_jsonc(deleted)["keep"])
 
+    def test_jsonc_insertion_preserves_local_line_endings(self):
+        for newline in ("\n", "\r\n"):
+            for lines, pointer in (
+                (['{', '  // keep', '  "old": true', '}', ''], ("new",)),
+                (['{', '  // keep', '  "nested": {}', '}', ''], ("nested", "new")),
+                (['{"nested": {}}', ''], ("nested", "new")),
+            ):
+                with self.subTest(newline=newline, pointer=pointer, lines=lines):
+                    original = newline.join(lines)
+                    changed = update_jsonc(original, [(pointer, "value")])
+                    self.assertEqual(changed.count(newline), original.count(newline) + 2)
+                    self.assertNotIn("\n", changed.replace(newline, ""))
+                    self.assertNotIn("\r", changed.replace(newline, ""))
+                    expected = parse_jsonc(original)
+                    target = expected if len(pointer) == 1 else expected[pointer[0]]
+                    target[pointer[-1]] = "value"
+                    self.assertEqual(parse_jsonc(changed), expected)
+                    if "// keep" in original:
+                        self.assertIn("// keep" + newline, changed)
+
     def test_jsonc_insert_after_trailing_comma(self):
         changed = update_jsonc('{"old": 1,}', [(("new",), 2)])
         self.assertEqual(parse_jsonc(changed), {"old": 1, "new": 2})
