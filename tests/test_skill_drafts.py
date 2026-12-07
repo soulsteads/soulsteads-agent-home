@@ -112,6 +112,39 @@ class SkillDraftTests(unittest.TestCase):
         self.assertEqual(core._git(self.home, "rev-parse", "HEAD^").stdout.strip(), applied)
         self.assertEqual(self.target.read_bytes(), self.before)
 
+    def test_show_diff_uses_lf_physical_lines_and_git_accepts_patch(self):
+        original_head = core._git(self.home, "rev-parse", "HEAD").stdout
+        original_index = core._git(self.home, "write-tree").stdout
+        cases = (
+            ("unicode separator with final LF", b"Count items.\xe2\x80\xa8Verify shelf.\n", b"Count items.\xe2\x80\xa8Verify shelf carefully.\n", False),
+            ("ordinary LF control", b"Count items.\n", b"Count items carefully.\n", False),
+            ("missing final LF control", b"Count items.\n", b"Count items carefully.", True),
+        )
+        for name, before_body, after_body, missing_eof in cases:
+            with self.subTest(name=name):
+                before = self.before + before_body
+                after = self.before + after_body
+                self.target.write_bytes(before)
+                self.candidate.write_bytes(after)
+                draft_id = self.propose()["id"]
+                shown = self.drafts.show(self.home, draft_id)
+                self.assertEqual(
+                    "\\ No newline at end of file" in shown["diff"],
+                    missing_eof,
+                )
+                patch = self.root / "review.patch"
+                patch.write_text(shown["diff"], encoding="utf-8")
+                checked = core._git(self.home, "apply", "--check", str(patch))
+                self.assertEqual(checked.returncode, 0, checked.stderr)
+                self.assertEqual(self.drafts.apply(self.home, draft_id)["status"], "applied")
+                self.assertEqual(self.target.read_bytes(), after)
+                self.assertEqual(self.drafts.undo(self.home, draft_id)["status"], "undone")
+                self.assertEqual(self.target.read_bytes(), before)
+                self.assertEqual(core._git(self.home, "rev-parse", "HEAD").stdout, original_head)
+                self.assertEqual(core._git(self.home, "write-tree").stdout, original_index)
+                self.target.write_bytes(self.before)
+                (self.home / ".runtime/skill-drafts" / f"{draft_id}.json").unlink()
+
     def test_show_of_missing_draft_does_not_create_runtime_state(self):
         with self.assertRaises(core.HomeError):
             self.drafts.show(self.home, "0" * 64)
