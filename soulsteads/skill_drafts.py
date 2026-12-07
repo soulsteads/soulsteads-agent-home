@@ -219,6 +219,15 @@ def _summary(record):
     }
 
 
+def _lf_lines(text):
+    """Split only on physical LF bytes, retaining each line's terminator."""
+    parts = text.split("\n")
+    lines = [part + "\n" for part in parts[:-1]]
+    if parts[-1]:
+        lines.append(parts[-1])
+    return lines
+
+
 def show(path, draft_id):
     """Display just the private diff and reason; never create draft storage."""
     _check_id(draft_id)
@@ -227,8 +236,8 @@ def show(path, draft_id):
         record = _read_draft(home, store, draft_id, snapshot)
         target = _target(home, record["skill"]).relative_to(home)
         lines = difflib.unified_diff(
-            record["base"].splitlines(keepends=True),
-            record["candidate"].splitlines(keepends=True),
+            _lf_lines(record["base"]),
+            _lf_lines(record["candidate"]),
             fromfile=f"a/{target}", tofile=f"b/{target}",
         )
         diff = "".join(
