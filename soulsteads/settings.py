@@ -474,11 +474,9 @@ def _render(fmt, text, changes):
             fmt == "toml"
             and managed
             and path[:1] == ("features",)
+            and not isinstance(current.get("features"), dict)
             and _resolved(current, path, _MISSING) is _MISSING
         ):
-            if isinstance(current.get("features"), dict):
-                working = update_toml(working, [(path, value)])
-                continue
             from .native_config import _codex_feature_value
 
             dotted = ".".join(_codex_feature_value(part) for part in path)
@@ -528,6 +526,12 @@ def _make_plan(home, runtime, changes, version, chain, snap):
     writes = {}
     for relative, edits in grouped.items():
         fmt = "json" if relative == spec.get("mcp_file") else spec["format"]
+        if (
+            relative == spec.get("mcp_file")
+            and texts[relative] is None
+            and _same(data[relative], proposed[relative])
+        ):
+            continue
         rendered = _render(fmt, texts[relative], edits)
         if not _same(_parse(rendered, fmt), proposed[relative]):
             raise core.HomeError("native rendering did not reproduce the preview")

@@ -385,6 +385,9 @@ def install_skill(home: Path, source: Path) -> Path:
         )
     )
     name = fields.get("name", "")
+    # Accept only matching quotes around a literal slug; do not decode YAML escapes.
+    if len(name) >= 2 and name[0] in "\"'" and name[-1] == name[0]:
+        name = name[1:-1]
     if not _NAME.fullmatch(name) or not fields.get("description", "").strip():
         _error("skill frontmatter requires slug name and description")
     for entry in source.rglob("*"):

@@ -64,8 +64,10 @@ implicitly carry this Home's identity. Project access and trust belong to the
 harness; Agent Home never grants trust or changes approval/sandbox policy.
 
 Use `soulsteads run helper --project /path/to/project` to explicitly select Home
-identity and skill guidance in a separate repository. Home MCP/provider settings
-are not forwarded. See [separate-project launch](#separate-project-launch) and
+identity and skill guidance in a separate repository. The launcher does not copy
+the Home's native settings files. For Codex, [canonical shared settings](shared-settings.md#native-loading-and-qualification)
+are passed as explicit per-process overrides and can take precedence over the
+project's model, provider or MCP settings. See [separate-project launch](#separate-project-launch) and
 [current native acceptance](native-acceptance.md) for the per-harness mechanisms,
 versioned qualification and limits.
 
@@ -641,6 +643,11 @@ here. Dry-run output always redacts their inline Home text.
   Home pathnames. An existing inline configuration
   retains its unrelated model/provider/permission fields, instruction paths,
   skill paths and skill URLs. Native discovery does not prove skill activation.
+- **Pi native MCP management:** when the first argument after `--` is `mcp`,
+  project launch dispatches `pi mcp …` directly from the selected project cwd,
+  without Home prompt or skill flags. Pi therefore reads or updates its native
+  project/global MCP configuration and authentication under its own rules. Other
+  Pi project launches retain the private resource lease and Home prompt context.
 
 Codex/Claude inline context is bounded to avoid silently dropping Home content
 or exceeding command-line limits. Oversized context is refused. These mechanisms
@@ -671,6 +678,7 @@ and confirm what the selected native harness loads before using private content.
 
 Official native references:
 
+- Pi [MCP management](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md).
 - Codex [configuration](https://developers.openai.com/codex/config-reference/)
   and [CLI](https://developers.openai.com/codex/cli/reference).
 - Claude Code [CLI](https://code.claude.com/docs/en/cli-reference)

@@ -24,6 +24,50 @@ class HermesImportTests(unittest.TestCase):
         (self.source / "config.yaml").write_text("{}\n")
         self.destination = self.root / "new-home"
 
+    @unittest.skipUnless(
+        sys.platform == "linux", "Atomic import publication requires Linux"
+    )
+    def test_empty_config_remains_a_plain_import_and_verifies(self):
+        from soulsteads.verification import verify_home
+
+        inspected = inspect_source("helper", self.source)
+        self.assertEqual(inspected["unsupported"], [])
+        applied = import_profile("helper", self.source, path=self.destination)
+        self.assertEqual(applied["status"], "imported")
+        self.assertEqual(verify_home(self.destination)["status"], "passed")
+
+    @unittest.skipUnless(
+        sys.platform == "linux", "Atomic import publication requires Linux"
+    )
+    def test_local_memory_opt_out_allows_plain_import_without_memory_document(self):
+        from soulsteads.verification import verify_home
+
+        marker = "SYNTHETIC_OPTED_OUT_MEMORY_MUST_NOT_TRANSFER"
+        (self.source / "MEMORY.md").write_text(marker)
+        (self.source / "config.yaml").write_text(
+            "memory:\n  memory_enabled: false\n  user_profile_enabled: false\n"
+        )
+
+        inspected = inspect_source("helper", self.source)
+        self.assertEqual(inspected["unsupported"], [])
+        findings = {item["id"]: item for item in inspected["compatibility"]["findings"]}
+        self.assertEqual(findings["external-memory"]["status"], "defaults")
+        applied = import_profile("helper", self.source, path=self.destination)
+        receipt = json.loads(
+            (self.destination / ".runtime/hermes/IMPORT-RECEIPT.json").read_text()
+        )
+        self.assertNotIn("MEMORY.md", receipt["files"])
+        self.assertNotIn(marker, json.dumps(applied))
+        self.assertNotIn(marker, (self.destination / "MEMORY.md").read_text())
+        self.assertEqual(verify_home(self.destination)["status"], "passed")
+
+    def test_local_memory_selection_flags_still_reject_malformed_values(self):
+        (self.source / "config.yaml").write_text(
+            "memory:\n  memory_enabled: [false]\n"
+        )
+        with self.assertRaisesRegex(ImportErrorSafe, "memory.memory_enabled"):
+            inspect_source("helper", self.source)
+
     def test_hindsight_configuration_is_detected_without_disclosing_details(self):
         directory = self.source / "hindsight"
         directory.mkdir(mode=0o700)
@@ -44,6 +88,9 @@ class HermesImportTests(unittest.TestCase):
         self.assertNotIn("synthetic-private", json.dumps(report))
         self.assertNotIn("memory.example.invalid", json.dumps(report))
         self.assertTrue(any("Hindsight" in item for item in report["unsupported"]))
+        with self.assertRaises(ImportErrorSafe):
+            import_profile("helper", self.source, path=self.destination)
+        self.assertFalse(self.destination.exists())
 
     @unittest.skipUnless(
         sys.platform == "linux", "Atomic import publication requires Linux"

@@ -80,7 +80,8 @@ soulsteads settings inspect --home /path/to/home --runtime claude \
 For example, Pi user settings are found at `.pi/agent/settings.json` beneath it;
 OpenCode uses `.config/opencode/`. Claude project-local settings are also
 reported. External documents are read-only and are not copied into the Home.
-Project mode does not treat Home model/provider settings as an active layer.
+This inspection does not treat the Home's native model/provider settings file as
+an active project layer. It does not simulate the Codex launcher overrides below.
 
 The report includes files, static values, active scope and provenance. `source`
 identifies a contributing layer; `sources` records multiple contributors for
@@ -199,8 +200,13 @@ merge of every native object.
 
 `run --project` carries Home identity and skill guidance through native per-run
 inputs without moving native authentication/session directories or writing the
-project's configuration. It deliberately does **not** copy Home model/provider,
-MCP or permission policy into the project. See [runtimes](runtimes.md) and
+project's configuration. Native-only Home model/provider, MCP and permission
+settings are not copied into the project. For Codex, values set through
+`config --shared-json` are different: the managed launcher passes supported
+shared settings as native `--config` arguments. A shared `model` can therefore
+override the project's model for that process. A model set only through the
+native Home settings editor is not passed this way. See
+[shared settings](shared-settings.md#native-loading-and-qualification), [runtimes](runtimes.md) and
 [native acceptance](native-acceptance.md) for mechanisms, versioned evidence and
 limits. Start a fresh native session after settings changes unless you have
 separately qualified that harness's live-reload behavior.

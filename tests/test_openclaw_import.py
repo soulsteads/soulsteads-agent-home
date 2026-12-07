@@ -234,6 +234,37 @@ class OpenClawImportTests(unittest.TestCase):
         self.assertEqual((self.target / 'skills/choose/helper.sh').read_bytes(), b'exit 99\n')
         self.assertTrue(os.access(self.target / 'skills/choose/helper.sh', os.X_OK))
 
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    def test_imported_quoted_skill_can_be_reinstalled_with_supporting_files(self):
+        skill = self.source / 'skills' / 'qa-release-notes'
+        skill.mkdir(parents=True, mode=0o700)
+        (skill / 'SKILL.md').write_text(
+            '---\nname: qa-release-notes\ndescription: Summarize fixture release notes.\n---\n\nSummarize release notes.\n',
+            encoding='utf-8',
+        )
+        (skill / 'sample.txt').write_text('fixture support data\n', encoding='utf-8')
+
+        status, out, err = self.call('--apply', '--skill', 'qa-release-notes')
+        self.assertEqual((status, err), (0, ''))
+        self.assertEqual(json.loads(out)['skills'], ['qa-release-notes'])
+        imported_skill = self.target / 'skills' / 'qa-release-notes'
+        self.assertIn('name: "qa-release-notes"',
+                      (imported_skill / 'SKILL.md').read_text(encoding='utf-8'))
+
+        second_home = core.create('second-home', 'opencode', path=self.root / 'second-home')
+        installed = core.install_skill(second_home, imported_skill)
+
+        self.assertEqual(installed, second_home / 'skills' / 'qa-release-notes')
+        self.assertEqual((installed / 'sample.txt').read_bytes(), b'fixture support data\n')
+        result = subprocess.run(
+            [sys.executable, '-m', 'soulsteads', 'verify', str(second_home),
+             '--no-credential-check'],
+            cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True,
+            timeout=15, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['status'], 'passed')
+
     def test_conditional_skill_is_not_silently_made_unconditional(self):
         (self.source / 'skills').mkdir(mode=0o700)
         skill = self.source / 'skills' / 'guarded'

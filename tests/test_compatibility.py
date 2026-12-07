@@ -48,6 +48,25 @@ class CompatibilityTests(unittest.TestCase):
             import_profile("helper", self.source, path=self.destination)
         self.assertFalse(self.destination.exists())
 
+    def test_local_memory_selection_flags_are_not_external_memory_configuration(self):
+        report, findings = self.findings(
+            "memory:\n  memory_enabled: false\n  user_profile_enabled: false\n"
+        )
+        self.assertEqual(findings["external-memory"]["status"], "defaults")
+        self.assertNotIn("external-memory", report["unsupported"])
+        self.assertEqual(report["unsupported"], [])
+
+    def test_remaining_memory_configuration_still_requires_manual_review(self):
+        for setting in ("provider: hindsight", "custom_setting: true"):
+            with self.subTest(setting=setting):
+                report, findings = self.findings(
+                    "memory:\n  memory_enabled: false\n  " + setting + "\n"
+                )
+                self.assertEqual(
+                    findings["external-memory"]["status"], "manual_required"
+                )
+                self.assertTrue(report["unsupported"])
+
     def test_defaults_and_explicit_disabled_config_allow_basic_import(self):
         report, findings = self.findings("model: false\n")
         self.assertEqual(findings["model-provider"]["status"], "disabled")

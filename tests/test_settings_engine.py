@@ -76,6 +76,25 @@ class SettingsFormatTests(unittest.TestCase):
         changed = update_jsonc('{"old": 1,}', [(("new",), 2)])
         self.assertEqual(parse_jsonc(changed), {"old": 1, "new": 2})
 
+    def test_jsonc_insert_after_value_block_comment_without_trailing_comma(self):
+        for text in (
+            '{"old": 1 /* value note */}',
+            '{"old": 1 /* value note */,}',
+        ):
+            with self.subTest(text=text):
+                changed = update_jsonc(text, [(("new",), 2)])
+                self.assertIn("/* value note */", changed)
+                self.assertEqual(parse_jsonc(changed), {"old": 1, "new": 2})
+
+    def test_jsonc_delete_last_member_preserves_previous_inline_comment(self):
+        text = (
+            '{\n  "autoupdate": false, // Retain this note.\n'
+            '  "model": "fixture/model"\n}\n'
+        )
+        changed = delete_jsonc(text, ("model",))
+        self.assertIn("// Retain this note.\n", changed)
+        self.assertEqual(parse_jsonc(changed), {"autoupdate": False})
+
     def test_jsonc_rejects_malformed_documents(self):
         with self.assertRaises(HomeError):
             parse_jsonc("{ broken }")
