@@ -139,6 +139,7 @@ def verify_home(home, probe_versions=False, *, check_credentials=True):
                 "Required identity files are readable.",
                 "Confirm actual instruction loading in a separately authorized runtime test.",
             )
+        opencode_jsonc_present = snap.read(home / "opencode.jsonc") is not None
         for filename in render(
             runtime,
             hindsight=manifest.get("hindsight"),
@@ -147,6 +148,8 @@ def verify_home(home, probe_versions=False, *, check_credentials=True):
         ):
             raw = snap.read(home / filename)
             if raw is None:
+                if filename == "opencode.json" and opencode_jsonc_present:
+                    continue
                 add(
                     "runtime-config",
                     "failed",
@@ -164,26 +167,38 @@ def verify_home(home, probe_versions=False, *, check_credentials=True):
         else:
             add(
                 "runtime-config",
-                "passed",
-                "Adapter files have valid basic syntax.",
-                "Native configuration semantics, dependencies and credentials remain unverified.",
+                "needs-review" if opencode_jsonc_present else "passed",
+                "OpenCode JSONC is present; this verifier does not parse that format, and managed refresh does not support it."
+                if opencode_jsonc_present
+                else "Adapter files have valid basic syntax.",
+                "Use OpenCode settings commands, or explicitly convert only the single native document (opencode.jsonc) to valid JSON before a managed refresh."
+                if opencode_jsonc_present
+                else "Native configuration semantics, dependencies and credentials remain unverified.",
             )
 
         def native_read(path):
             raw = snap.read(path)
             return None if raw is None else raw.decode("utf-8")
 
-        writes, _ = plan(home, manifest, read=native_read)
-        add(
-            "native-projections",
-            "needs-review" if writes or "managed_files" not in manifest else "passed",
-            "Native projections need an explicit refresh or legacy upgrade."
-            if writes or "managed_files" not in manifest
-            else "Native instruction projections match the canonical Home files.",
-            "Run soulsteads config <home> --sync, then inspect the diff and start or reload the native harness."
-            if writes or "managed_files" not in manifest
-            else "Harness trust, instruction following, resume and compaction still require native qualification.",
-        )
+        if opencode_jsonc_present:
+            add(
+                "native-projections",
+                "needs-review",
+                "Managed native projections cannot be assessed because OpenCode JSONC is unsupported by refresh.",
+                "Use OpenCode settings commands, or explicitly convert only the JSONC document to valid JSON before a managed refresh; review the diff before any refresh.",
+            )
+        else:
+            writes, _ = plan(home, manifest, read=native_read)
+            add(
+                "native-projections",
+                "needs-review" if writes or "managed_files" not in manifest else "passed",
+                "Native projections need an explicit refresh or legacy upgrade."
+                if writes or "managed_files" not in manifest
+                else "Native instruction projections match the canonical Home files.",
+                "Run soulsteads config <home> --sync, then inspect the diff and start or reload the native harness."
+                if writes or "managed_files" not in manifest
+                else "Harness trust, instruction following, resume and compaction still require native qualification.",
+            )
         adapters = [
             {
                 "runtime": name,
