@@ -110,7 +110,15 @@ def report(*, documents, skills, config, hindsight_detected):
         "Configure permissions manually.",
     )
     memory = _configured_mapping(config, "memory")
-    memory_value = memory if memory is not None else config.get("memory")
+    if memory is not None:
+        external_memory = {
+            key: value
+            for key, value in memory.items()
+            if key not in {"memory_enabled", "user_profile_enabled"}
+        }
+        memory_value = external_memory or None
+    else:
+        memory_value = config.get("memory")
     configured(
         "external-memory",
         "external_memory",
