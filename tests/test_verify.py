@@ -159,6 +159,53 @@ class VerifyTests(unittest.TestCase):
         )
         self.assertNotIn(str(self.home), json.dumps(report))
 
+    def test_present_opencode_jsonc_reports_refresh_limitation_without_failure(self):
+        from soulsteads.verification import verify_home
+
+        jsonc = self.home / "opencode.jsonc"
+        (self.home / "opencode.json").rename(jsonc)
+        before = {p.relative_to(self.home): p.read_bytes() for p in self.home.rglob("*") if p.is_file()}
+
+        report = verify_home(self.home)
+        findings = {item["id"]: item for item in report["findings"]}
+        self.assertEqual(report["status"], "needs-review")
+        self.assertFalse(report["activation_ready"])
+        self.assertEqual(findings["runtime-config"]["status"], "needs-review")
+        self.assertIn("JSONC", findings["runtime-config"]["consequence"])
+        self.assertIn("settings commands", findings["runtime-config"]["next_action"])
+        self.assertIn("single native document", findings["runtime-config"]["next_action"])
+        self.assertEqual(findings["native-projections"]["status"], "needs-review")
+        self.assertNotIn("home-safety", findings)
+        self.assertNotIn("failed", {item["status"] for item in report["findings"]})
+        self.assertEqual(
+            before,
+            {p.relative_to(self.home): p.read_bytes() for p in self.home.rglob("*") if p.is_file()},
+        )
+
+    def test_missing_runtime_config_without_jsonc_still_fails(self):
+        from soulsteads.verification import verify_home
+
+        (self.home / "opencode.json").unlink()
+
+        report = verify_home(self.home)
+
+        self.assertEqual(report["status"], "failed")
+        findings = {item["id"]: item for item in report["findings"]}
+        self.assertEqual(findings["runtime-config"]["status"], "failed")
+
+    def test_jsonc_alternate_does_not_weaken_validation_when_json_also_exists(self):
+        from soulsteads.verification import verify_home
+
+        (self.home / "opencode.jsonc").write_bytes(
+            (self.home / "opencode.json").read_bytes()
+        )
+        (self.home / "opencode.json").write_text('{"invalid": }')
+
+        report = verify_home(self.home)
+
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("home-safety", {item["id"] for item in report["findings"]})
+
     def test_missing_identity_and_malformed_config_fail_without_content_leaks(self):
         from soulsteads.verification import verify_home
 
