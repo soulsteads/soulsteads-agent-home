@@ -81,6 +81,43 @@ class CoreTests(unittest.TestCase):
                 stat.S_IMODE((installed / "scripts/check.sh").stat().st_mode), 0o700
             )
 
+    def test_install_skill_accepts_only_literal_quoted_or_bare_slug_names(self) -> None:
+        with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
+            root = Path(temporary)
+            home = create("ada", "opencode", base=root / "agents")
+            for name_line in (
+                "name: 'single-quoted-skill'",
+                "name: bare-skill",
+            ):
+                with self.subTest(name_line=name_line):
+                    source = root / f"source-{name_line.split(': ')[1].strip(chr(39) + chr(34))}"
+                    source.mkdir()
+                    (source / "SKILL.md").write_text(
+                        f"---\n{name_line}\ndescription: A useful skill.\n---\n",
+                        encoding="utf-8",
+                    )
+                    installed = install_skill(home, source)
+                    expected = name_line.split(": ", 1)[1].strip("'\\\"")
+                    self.assertEqual(installed, home / "skills" / expected)
+
+            for malformed, expected_path in (
+                ('name: "mismatched-slug\'', "mismatched-slug"),
+                ('name: "bad/slug"', "bad-slug"),
+            ):
+                with self.subTest(malformed=malformed):
+                    source = root / f"invalid-{expected_path}"
+                    source.mkdir()
+                    (source / "SKILL.md").write_text(
+                        f"---\n{malformed}\ndescription: A useful skill.\n---\n",
+                        encoding="utf-8",
+                    )
+                    before = sorted(path.name for path in (home / "skills").iterdir())
+                    with self.assertRaises(HomeError):
+                        install_skill(home, source)
+                    self.assertEqual(
+                        sorted(path.name for path in (home / "skills").iterdir()), before
+                    )
+
     def test_install_skill_requires_safe_valid_frontmatter(self) -> None:
         with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
             root = Path(temporary)
