@@ -64,8 +64,10 @@ implicitly carry this Home's identity. Project access and trust belong to the
 harness; Agent Home never grants trust or changes approval/sandbox policy.
 
 Use `soulsteads run helper --project /path/to/project` to explicitly select Home
-identity and skill guidance in a separate repository. Home MCP/provider settings
-are not forwarded. See [separate-project launch](#separate-project-launch) and
+identity and skill guidance in a separate repository. The launcher does not copy
+the Home's native settings files. For Codex, [canonical shared settings](shared-settings.md#native-loading-and-qualification)
+are passed as explicit per-process overrides and can take precedence over the
+project's model, provider or MCP settings. See [separate-project launch](#separate-project-launch) and
 [current native acceptance](native-acceptance.md) for the per-harness mechanisms,
 versioned qualification and limits.
 
