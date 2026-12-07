@@ -643,6 +643,11 @@ here. Dry-run output always redacts their inline Home text.
   Home pathnames. An existing inline configuration
   retains its unrelated model/provider/permission fields, instruction paths,
   skill paths and skill URLs. Native discovery does not prove skill activation.
+- **Pi native MCP management:** when the first argument after `--` is `mcp`,
+  project launch dispatches `pi mcp …` directly from the selected project cwd,
+  without Home prompt or skill flags. Pi therefore reads or updates its native
+  project/global MCP configuration and authentication under its own rules. Other
+  Pi project launches retain the private resource lease and Home prompt context.
 
 Codex/Claude inline context is bounded to avoid silently dropping Home content
 or exceeding command-line limits. Oversized context is refused. These mechanisms
@@ -673,6 +678,7 @@ and confirm what the selected native harness loads before using private content.
 
 Official native references:
 
+- Pi [MCP management](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md).
 - Codex [configuration](https://developers.openai.com/codex/config-reference/)
   and [CLI](https://developers.openai.com/codex/cli/reference).
 - Claude Code [CLI](https://code.claude.com/docs/en/cli-reference)
