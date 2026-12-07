@@ -267,7 +267,7 @@ def update_jsonc(text: str, edits: list[tuple[tuple[str, ...], Any]]) -> str:
                 has_items = bool(table)
                 if has_items:
                     last_end = max(meta[2][1] for meta in table.values())
-                    between = _jsonc_clean(result)[last_end:close]
+                    between = _jsonc_clean(result, trailing=False)[last_end:close]
                     raw_between = result[last_end:close]
                     raw_lead = raw_between.lstrip()
                     had_trailing = (
@@ -329,7 +329,15 @@ def delete_jsonc(text: str, path: tuple[str, ...]) -> str:
             comma = visible.find(",", previous[-1][2][1], key_start)
             if comma < 0:
                 raise HomeError("invalid JSONC sibling separator")
-            start, end = comma, value_span[1]
+            # Keep comments attached to the preceding member, while removing
+            # the separator and final member so ordinary JSON stays valid too.
+            result = (
+                text[:comma]
+                + text[comma + 1 : key_start]
+                + text[value_span[1] :]
+            )
+            parse_jsonc(result)
+            return result
         else:
             start, end = key_start, value_span[1]
     result = text[:start] + text[end:]
