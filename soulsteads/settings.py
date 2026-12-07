@@ -476,6 +476,9 @@ def _render(fmt, text, changes):
             and path[:1] == ("features",)
             and _resolved(current, path, _MISSING) is _MISSING
         ):
+            if isinstance(current.get("features"), dict):
+                working = update_toml(working, [(path, value)])
+                continue
             from .native_config import _codex_feature_value
 
             dotted = ".".join(_codex_feature_value(part) for part in path)

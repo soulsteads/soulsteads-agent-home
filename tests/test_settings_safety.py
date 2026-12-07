@@ -68,6 +68,31 @@ class SettingsSafetyTests(unittest.TestCase):
             json.loads((home / "opencode.json").read_text())["model"], "provider/model"
         )
 
+    def test_managed_codex_feature_update_preserves_explicit_features_table(self):
+        home = self.home("codex")
+        config = home / ".codex/config.toml"
+        managed = config.read_text()
+        config.write_text(
+            managed
+            + "\n# Keep this native comment\n[features]\nfast_mode = false\n"
+        )
+
+        plan = settings.plan_changes(
+            home,
+            "codex",
+            [{"op": "set", "path": "/features/multi_agent_v2", "value": True}],
+        )
+        self.assertTrue(plan["preview"])
+        self.assertEqual(plan["targets"], [".codex/config.toml"])
+        settings.apply_plan(home, json.loads(json.dumps(plan)))
+
+        result = config.read_text()
+        self.assertTrue(result.startswith(managed))
+        self.assertEqual(result.count("developer_instructions ="), 1)
+        self.assertIn("# Keep this native comment\n[features]", result)
+        parsed = settings.parse_toml(result)
+        self.assertEqual(parsed["features"], {"fast_mode": False, "multi_agent_v2": True})
+
     def test_modified_preview_cannot_hide_different_native_changes(self):
         home = self.home()
         plan = settings.plan_changes(
