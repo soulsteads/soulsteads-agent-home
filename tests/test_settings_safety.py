@@ -68,6 +68,109 @@ class SettingsSafetyTests(unittest.TestCase):
             json.loads((home / "opencode.json").read_text())["model"], "provider/model"
         )
 
+    def test_missing_mcp_unset_is_noop_for_saved_and_immediate_apply(self):
+        for runtime, relative in (("claude", ".mcp.json"), ("pi", ".pi/mcp.json")):
+            for mode in ("saved", "immediate"):
+                with self.subTest(runtime=runtime, mode=mode):
+                    home = self.home(runtime, f"{runtime}-{mode}")
+                    plan_path = self.root / f"{runtime}-{mode}-plan.json"
+                    args = [
+                        "settings",
+                        "unset",
+                        "--home",
+                        str(home),
+                        "--runtime",
+                        runtime,
+                        "--key",
+                        "/mcpServers/fixture",
+                    ]
+                    output = StringIO()
+                    with redirect_stdout(output), redirect_stderr(StringIO()):
+                        if mode == "saved":
+                            self.assertEqual(
+                                cli.main(args + ["--plan-file", str(plan_path)]), 0
+                            )
+                            preview = json.loads(output.getvalue())
+                            self.assertFalse(preview["would_change"])
+                            self.assertEqual(preview["targets"], [])
+                            output.seek(0)
+                            output.truncate(0)
+                            self.assertEqual(
+                                cli.main(
+                                    [
+                                        "settings",
+                                        "apply",
+                                        "--home",
+                                        str(home),
+                                        "--plan-file",
+                                        str(plan_path),
+                                    ]
+                                ),
+                                0,
+                            )
+                        else:
+                            self.assertEqual(cli.main(args + ["--apply"]), 0)
+                    self.assertEqual(json.loads(output.getvalue())["changed"], [])
+                    self.assertFalse((home / relative).exists())
+
+            with self.subTest(runtime=runtime, mode="ordered-batch"):
+                home = self.home(runtime, f"{runtime}-ordered-batch")
+                plan = settings.plan_changes(
+                    home,
+                    runtime,
+                    [
+                        {
+                            "op": "set",
+                            "path": "/mcpServers/fixture",
+                            "value": {"command": "safe"},
+                        },
+                        {"op": "unset", "path": "/mcpServers/fixture"},
+                    ],
+                )
+                self.assertTrue(plan["would_change"])
+                self.assertEqual(plan["targets"], [relative])
+                self.assertEqual(
+                    settings.apply_plan(home, plan)["changed"], [relative]
+                )
+                self.assertEqual(
+                    json.loads((home / relative).read_text()), {"mcpServers": {}}
+                )
+
+    def test_missing_mcp_unset_preserves_present_config_and_removes_existing_key(self):
+        for runtime, relative in (("claude", ".mcp.json"), ("pi", ".pi/mcp.json")):
+            with self.subTest(runtime=runtime):
+                home = self.home(runtime, f"existing-{runtime}")
+                path = home / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                for original in (
+                    "{}\n",
+                    '{\n  "mcpServers": {"other": {"command": "safe"}}\n}\n',
+                ):
+                    path.write_text(original)
+                    result = settings.apply_plan(
+                        home,
+                        settings.plan_changes(
+                            home,
+                            runtime,
+                            [{"op": "unset", "path": "/mcpServers/fixture"}],
+                        ),
+                    )
+                    self.assertEqual(result["changed"], [])
+                    self.assertEqual(path.read_text(), original)
+
+                path.write_text(
+                    '{\n  "mcpServers": {"fixture": {"command": "safe"}}\n}\n'
+                )
+                settings.apply_plan(
+                    home,
+                    settings.plan_changes(
+                        home,
+                        runtime,
+                        [{"op": "unset", "path": "/mcpServers/fixture"}],
+                    ),
+                )
+                self.assertEqual(json.loads(path.read_text()), {"mcpServers": {}})
+
     def test_modified_preview_cannot_hide_different_native_changes(self):
         home = self.home()
         plan = settings.plan_changes(
