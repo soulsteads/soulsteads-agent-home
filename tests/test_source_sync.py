@@ -77,6 +77,127 @@ class SourceSyncTests(unittest.TestCase):
         self.assertEqual(self.cli(*self.openclaw, "--apply", missing["plan_id"])["status"], "unchanged")
         self.assertEqual((self.home / "SOUL.md").read_bytes(), b"fixture persona\r\n")
 
+    def test_openclaw_opt_in_skill_preview_create_and_repeat(self):
+        require_yaml()
+        skill = self.workspace / "skills" / "fixture-skill"
+        (skill / "assets").mkdir(parents=True)
+        (skill / "SKILL.md").write_text("---\nname: fixture-skill\ndescription: Fixture skill\n---\n\nGeneric fixture.\n")
+        asset = skill / "assets/sample.bin"
+        asset.write_bytes(b"\x00\xff\r\n")
+        asset.chmod(0o700)
+        (self.workspace / "skills/unselected").symlink_to(self.workspace / "absent")
+
+        self.assertNotIn("skills", self.cli(*self.openclaw))
+        args = [*self.openclaw, "--skill", "fixture-skill"]
+        dest = self.home / "skills/fixture-skill"
+        plan = self.cli(*args)
+        self.assertEqual(plan["skills"], {"fixture-skill": "create"})
+        self.assertFalse(dest.exists())
+        head = core._git(self.home, "rev-parse", "HEAD").stdout
+        self.assertEqual(self.cli(*args, "--apply", plan["plan_id"])["status"], "applied")
+        self.assertEqual((dest / "assets/sample.bin").read_bytes(), asset.read_bytes())
+        self.assertEqual((dest / "assets/sample.bin").stat().st_mode & 0o777, 0o700)
+        self.assertIn("Generic fixture.", (dest / "SKILL.md").read_text())
+        self.assertFalse((dest.parent / "unselected").exists())
+        self.assertEqual(core._git(self.home, "rev-parse", "HEAD").stdout, head)
+        self.assertEqual(core._git(self.home, "diff", "--cached", "--name-only").stdout, "")
+        repeat = self.cli(*args)
+        self.assertEqual(repeat["skills"], {"fixture-skill": "unchanged"})
+        self.assertEqual(self.cli(*args, "--apply", repeat["plan_id"])["status"], "unchanged")
+
+    def test_selected_skills_update_without_removing_local_files_for_both_sources(self):
+        require_yaml()
+        hermes_root = self.root / "hermes"
+        profile = hermes_root / "profiles/research"
+        sources = (
+            (self.openclaw, self.workspace / "skills/fixture-skill"),
+            (["sync", "hermes", str(self.home), "--source", str(hermes_root),
+              "--profile", "research"], profile / "skills/category/source-folder"),
+        )
+        destination_only = self.home / "skills/local-only"
+        destination_only.mkdir()
+        (destination_only / "SKILL.md").write_text("local skill\n")
+        core.commit(self.home)
+        for command, root in sources:
+            with self.subTest(kind=command[1]):
+                name = "fixture-skill" if command[1] == "openclaw" else "hermes-fixture"
+                args = [*command, "--skill", name]
+                (root / "references").mkdir(parents=True)
+                header = f"---\nname: {name}\ndescription: Test fixture\n---\n\n"
+                (root / "SKILL.md").write_text(header + f"{command[1]} v1\n")
+                asset = root / "references/guide.txt"
+                asset.write_text("first bytes\n")
+                plan = self.cli(*args)
+                self.assertEqual(plan["skills"], {name: "create"})
+                self.cli(*args, "--apply", plan["plan_id"])
+                dest = self.home / "skills" / name
+                (dest / "local.txt").write_text("keep this\n")
+                core.commit(self.home)
+                repeated = self.cli(*args)
+                self.assertEqual(repeated["skills"], {name: "unchanged"})
+                self.assertEqual(self.cli(*args, "--apply", repeated["plan_id"])["status"], "unchanged")
+
+                asset.write_text("second bytes\n")
+                plan = self.cli(*args)
+                self.assertEqual(plan["skills"], {name: "update"})
+                asset.write_text("third bytes\n")
+                self.assertIn("fresh preview", self.cli(*args, "--apply", plan["plan_id"], code=1))
+                self.assertEqual((dest / "references/guide.txt").read_text(), "first bytes\n")
+                plan = self.cli(*args)
+                (dest / "local.txt").write_text("keep newer local bytes\n")
+                core.commit(self.home)
+                self.assertIn("fresh preview", self.cli(*args, "--apply", plan["plan_id"], code=1))
+                plan = self.cli(*args)
+                self.cli(*args, "--apply", plan["plan_id"])
+                self.assertEqual((dest / "references/guide.txt").read_text(), "third bytes\n")
+                self.assertEqual((dest / "local.txt").read_text(), "keep newer local bytes\n")
+                self.assertEqual((destination_only / "SKILL.md").read_text(), "local skill\n")
+                self.assertEqual(asset.read_text(), "third bytes\n")
+                core.commit(self.home)
+                if command[1] == "openclaw":
+                    root.rename(self.workspace / "archived-fixture")
+                else:
+                    (profile / "config.yaml").write_text(
+                        f"skills:\n  platform_disabled:\n    cli: [{name}]\n"
+                    )
+                missing = self.cli(*args)
+                self.assertEqual(missing["skills"], {name: "missing"})
+                self.assertEqual(self.cli(*args, "--apply", missing["plan_id"])["status"], "unchanged")
+                self.assertEqual((dest / "references/guide.txt").read_text(), "third bytes\n")
+
+    def test_skill_sync_rejects_unsafe_inputs_before_document_changes(self):
+        require_yaml()
+        args = [*self.openclaw, "--skill", "fixture-skill"]
+        skill = self.workspace / "skills/fixture-skill"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text("---\nname: fixture-skill\ndescription: Test fixture\n---\n\nBody.\n")
+        src_doc = self.workspace / "SOUL.md"
+        src_doc.write_text("pending document edit\n")
+        before = (self.home / "SOUL.md").read_bytes()
+        valid = self.cli(*args)
+        external = self.root / "outside.txt"
+        external.write_text("outside sentinel\n")
+        unsafe = skill / "linked.txt"
+        for make_link, message in (
+            (lambda: unsafe.symlink_to(external), "links or special files"),
+            (lambda: os.link(external, unsafe), "ownership, links or size"),
+        ):
+            make_link()
+            self.assertIn(message, self.cli(*args, "--apply", valid["plan_id"], code=1))
+            unsafe.unlink()
+        self.assertEqual(external.read_text(), "outside sentinel\n")
+        target = self.home / "skills/fixture-skill"
+        target.symlink_to(self.workspace, target_is_directory=True)
+        self.assertIn("symlink is not allowed", self.cli(*args, code=1))
+        target.unlink()
+        self.assertIn("select each skill", self.cli(*args, "--skill", "fixture-skill", code=1))
+        self.assertIn("select each skill", self.cli(*args, "--skill", "../other", code=1))
+        (self.home / ".git/info/exclude").write_text("skills/fixture-skill/\n")
+        self.assertIn("visible to Git", self.cli(*args, "--apply", valid["plan_id"], code=1))
+        self.assertEqual((self.home / "SOUL.md").read_bytes(), before)
+        self.assertFalse(target.exists())
+        self.assertEqual(core._git(self.home, "diff", "--cached", "--name-only").stdout, "")
+
     def test_hermes_named_profile_memory_precedence_config_opt_out_and_workspace_fallback(self):
         require_yaml()
         source = self.root / "hermes"
