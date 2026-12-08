@@ -529,6 +529,30 @@ def _disabled_context_documents(config):
     return disabled
 
 
+def _profile_path(source, profile):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", profile or ""):
+        raise ImportErrorSafe("profile must be a valid Hermes profile identifier")
+    return source if profile == "default" else source / "profiles" / profile
+
+
+def _profile_documents(snap, selected, workspace, filenames, disabled):
+    documents = {}
+    for filename in filenames:
+        if filename in disabled:
+            continue
+        raw = snap.read(selected / filename)
+        if raw is None and workspace is not None and filename != "MEMORY.md":
+            raw = snap.read(workspace / filename)
+        if filename in ("USER.md", "MEMORY.md"):
+            memory = snap.read(selected / "memories" / filename)
+            if memory is not None:
+                raw = memory
+        if raw is not None:
+            raw.decode("utf-8")
+            documents[filename] = raw
+    return documents
+
+
 def _plan(
     name,
     source,
@@ -543,35 +567,22 @@ def _plan(
 
     if not SLUG.fullmatch(name or ""):
         raise ImportErrorSafe("name must be a lowercase hyphenated slug")
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", profile or ""):
-        raise ImportErrorSafe("profile must be a valid Hermes profile identifier")
+    source = _absolute(source)
+    selected = _profile_path(source, profile)
     if runtime not in RUNTIMES or not SLUG.fullmatch(platform or ""):
         raise ImportErrorSafe("unsupported runtime or platform name")
     require_yaml()
-    source = _absolute(source)
-    selected = source if profile == "default" else source / "profiles" / profile
     snap = Snapshot()
     snap.directory(selected)
     config_raw = snap.read(selected / "config.yaml")
     config = _yaml(config_raw or b"{}", allow_aliases=True)
     disabled_context = _disabled_context_documents(config)
-    documents = {}
     workspace = _absolute(workspace) if workspace is not None else None
     if workspace:
         snap.directory(workspace)
-    for filename in ("SOUL.md", "AGENTS.md", "USER.md", "MEMORY.md"):
-        if filename in disabled_context:
-            continue
-        raw = snap.read(selected / filename)
-        if raw is None and workspace and filename != "MEMORY.md":
-            raw = snap.read(workspace / filename)
-        if filename in ("USER.md", "MEMORY.md"):
-            memory = snap.read(selected / "memories" / filename)
-            if memory is not None:
-                raw = memory
-        if raw is not None:
-            raw.decode("utf-8")
-            documents[filename] = raw
+    documents = _profile_documents(
+        snap, selected, workspace, ("SOUL.md", "AGENTS.md", "USER.md", "MEMORY.md"), disabled_context,
+    )
     private = {}
     if "AGENTS.md" in documents:
         private["AGENTS.md"] = documents["AGENTS.md"]
@@ -702,6 +713,16 @@ def import_profile(
     )
 
 
+def _portable_document_text(filename, raw):
+    content = raw.decode("utf-8")
+    if filename == "AGENTS.md":
+        return (
+            "# Imported Home instructions\n\nAt session start, read SOUL.md, USER.md, and MEMORY.md in this home.\n\n"
+            "---\n\n" + content
+        )
+    return content
+
+
 def _apply_import(name, runtime, kind, plan, *, path, base, allow_partial, source_root):
     """Publish a new Home from an admitted local importer plan."""
     source_label = {"hermes": "Hermes", "openclaw": "OpenClaw"}[kind]
@@ -739,13 +760,9 @@ def _apply_import(name, runtime, kind, plan, *, path, base, allow_partial, sourc
         stage_path = target.parent / stage
         home = core.create(name, runtime, path=stage_path / "home", with_skills=False)
         for filename, raw in documents.items():
-            content = raw.decode("utf-8")
             if filename == "AGENTS.md":
                 private["AGENTS.md"] = raw
-                content = (
-                    "# Imported Home instructions\n\nAt session start, read SOUL.md, USER.md, and MEMORY.md in this home.\n\n"
-                    "---\n\n" + content
-                )
+            content = _portable_document_text(filename, raw)
             # Preserve source bytes exactly except for the explicitly wrapped AGENTS.md.
             (home / filename).write_bytes(content.encode("utf-8"))
             (home / filename).chmod(0o600)
