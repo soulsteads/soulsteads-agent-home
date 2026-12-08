@@ -474,6 +474,7 @@ def _render(fmt, text, changes):
             fmt == "toml"
             and managed
             and path[:1] == ("features",)
+            and not isinstance(current.get("features"), dict)
             and _resolved(current, path, _MISSING) is _MISSING
         ):
             from .native_config import _codex_feature_value
