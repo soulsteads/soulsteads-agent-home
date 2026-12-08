@@ -185,6 +185,19 @@ Use `--skill NAME` for each portable local skill and `--include-memory` for
 curated `MEMORY.md`. Sessions, credentials, gateway settings, and live integrations
 stay with OpenClaw. See the [OpenClaw import guide](docs/openclaw-import.md).
 
+## Sync into an existing Home
+
+Preview one-way document updates from a local Hermes profile or OpenClaw agent:
+
+```sh
+soulsteads sync hermes helper --source "$HOME/.hermes" --profile research
+soulsteads sync openclaw helper --workspace /path/to/openclaw-workspace
+```
+
+Repeat the command with `--apply PLAN_ID` from its preview. Sync leaves updates
+unstaged for review and never deletes documents. See the [sync guide](docs/source-sync.md)
+for file selection, curated memory, and what does not transfer.
+
 ## Configure and launch
 
 ```sh

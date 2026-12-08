@@ -111,6 +111,27 @@ def parser():
     claw.add_argument(
         "--apply", action="store_true", help="Create a new Home; otherwise inspect only"
     )
+    sync_command = commands.add_parser(
+        "sync", help="Preview or apply one-way document updates to an existing Home"
+    )
+    sources = sync_command.add_subparsers(dest="source_kind", required=True)
+    for kind in ("hermes", "openclaw"):
+        source = sources.add_parser(kind)
+        source.add_argument("agent", help="Existing Home name or path")
+        source.add_argument(
+            "--workspace", type=Path, required=kind == "openclaw",
+            help="OpenClaw agent workspace" if kind == "openclaw" else "Hermes instruction-file fallback",
+        )
+        if kind == "hermes":
+            source.add_argument("--source", type=Path, required=True, help="Parent Hermes home")
+            source.add_argument("--profile", default="default")
+        source.add_argument(
+            "--file", action="append", default=[],
+            choices=("AGENTS.md", "MEMORY.md", "SOUL.md", "USER.md"),
+            help="Limit sync to this document; repeat as needed",
+        )
+        source.add_argument("--include-memory", action="store_true", help="Allow curated MEMORY.md")
+        source.add_argument("--apply", metavar="PLAN_ID", help="Apply only the matching preview")
     verify = commands.add_parser(
         "verify", help="Check a Home offline without launching its runtime"
     )
@@ -683,6 +704,21 @@ def main(argv=None):
                 )
             else:
                 report = inspect_workspace(*selection, **options)
+            print(json.dumps(report, indent=2))
+        elif args.command == "sync":
+            from .source_sync import sync_home
+
+            is_hermes = args.source_kind == "hermes"
+            report = sync_home(
+                agent_path(args.agent, args.agents_dir),
+                args.source_kind,
+                args.source if is_hermes else args.workspace,
+                workspace=args.workspace if is_hermes else None,
+                profile=args.profile if is_hermes else "default",
+                files=args.file,
+                include_memory=args.include_memory,
+                apply=args.apply,
+            )
             print(json.dumps(report, indent=2))
         elif args.command == "memory-hook":
             from .memory_hooks import main as memory_hook
