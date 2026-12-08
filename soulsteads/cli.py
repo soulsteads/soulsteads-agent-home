@@ -111,7 +111,7 @@ def parser():
         "--apply", action="store_true", help="Create a new Home; otherwise inspect only"
     )
     sync_command = commands.add_parser(
-        "sync", help="Preview or apply one-way document updates to an existing Home"
+        "sync", help="Preview or apply one-way document and selected skill updates"
     )
     sources = sync_command.add_subparsers(dest="source_kind", required=True)
     for kind in ("hermes", "openclaw"):
@@ -130,6 +130,8 @@ def parser():
             help="Limit sync to this document; repeat as needed",
         )
         source.add_argument("--include-memory", action="store_true", help="Allow curated MEMORY.md")
+        source.add_argument("--skill", action="append", default=[],
+                            help="Select a portable local skill by name; repeat as needed")
         source.add_argument("--apply", metavar="PLAN_ID", help="Apply only the matching preview")
     verify = commands.add_parser(
         "verify", help="Check a Home offline without launching its runtime"
@@ -716,6 +718,7 @@ def main(argv=None):
                 profile=args.profile if is_hermes else "default",
                 files=args.file,
                 include_memory=args.include_memory,
+                skills=args.skill,
                 apply=args.apply,
             )
             print(json.dumps(report, indent=2))

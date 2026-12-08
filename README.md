@@ -173,9 +173,10 @@ soulsteads sync hermes helper --source "$HOME/.hermes" --profile research
 soulsteads sync openclaw helper --workspace /path/to/openclaw-workspace
 ```
 
-Repeat the command with `--apply PLAN_ID` from its preview. Sync leaves updates
-unstaged for review and never deletes documents. See the [sync guide](docs/source-sync.md)
-for file selection, curated memory, and what does not transfer.
+Add a repeatable `--skill NAME` to opt in to local portable skills. Repeat the
+same command with `--apply PLAN_ID` from its preview. Sync leaves updates
+unstaged for review and never deletes destination files. See the
+[sync guide](docs/source-sync.md) for selection and apply behavior.
 
 ## Configure and launch
 

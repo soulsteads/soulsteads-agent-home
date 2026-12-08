@@ -1,7 +1,8 @@
-# Sync documents into an existing Agent Home
+# Sync documents and selected skills into an existing Agent Home
 
-`soulsteads sync` copies selected Markdown documents **one way** from a local
-Hermes profile or OpenClaw workspace into an existing Soulsteads Agent Home.
+`soulsteads sync` copies selected Markdown documents and opt-in portable skills
+**one way** from a local Hermes profile or OpenClaw workspace into an existing
+Soulsteads Agent Home.
 It does not create a Home, run an agent, or keep the two agents in sync in the
 background. Use [import-hermes](hermes-import.md) or
 [import-openclaw](openclaw-import.md) to create a new Home instead.
@@ -30,11 +31,12 @@ preview. If the selected content or destination no longer matches, preview again
 Apply requires a clean Git worktree when there are changes to write. Stop agents
 and editors that might write to either directory before applying.
 
-After applying, review the Home's unstaged Git diff. Run `soulsteads commit helper`
+After applying, review the Home's Git status and unstaged diff, including new
+untracked files. Run `soulsteads commit helper`
 if you want to keep the changes in local history. Sync never stages,
 commits, or pushes. Each file is written atomically, but a multi-file sync is
-not a transaction. If sync reports that a file may have changed before it
-stopped, inspect the unstaged diff before retrying. If the selected runtime uses
+not a transaction. If sync reports that files or directories may have changed,
+inspect Git status and the unstaged diff before retrying. If the selected runtime uses
 generated context files, use `soulsteads config helper --sync` when you are ready
 to refresh them.
 
@@ -51,6 +53,32 @@ to refresh them.
   and user-profile disable settings. Reading those settings from `config.yaml`
   requires the optional `soulsteads[hermes]` extra; OpenClaw sync does not.
 - Missing or disabled documents never delete or clear destination files.
-- Skills, runtime configuration, credentials, sessions, daily memory,
+- Runtime configuration, credentials, sessions, daily memory,
   external memory stores, and messaging ownership do not transfer. Neither
   source is modified, and the destination's runtime selection is unchanged.
+
+## Opt in to skills
+
+Documents are the only default. Add `--skill NAME` once per local skill to
+include in the same preview and apply plan. OpenClaw uses a directory name under
+the workspace's `skills/` directory. Hermes searches the selected profile's local
+catalogue and uses the `name` from `SKILL.md`, including skills in categories.
+Hermes applies the importer's CLI platform and enablement checks. Skill selection
+from either source requires the optional `soulsteads[hermes]` extra for YAML.
+
+```sh
+soulsteads sync hermes helper --source "$HOME/.hermes" --profile research --skill summarize-notes
+soulsteads sync openclaw helper --workspace /path/to/openclaw-workspace --skill summarize-notes
+```
+
+The preview's `skills` section reports `create`, `update`, `unchanged`, or
+`missing` for each selection. `missing` includes a selected Hermes skill that
+is disabled or not applicable. Apply uses the same `--skill` flags and the
+preview's `--apply PLAN_ID`. A change to a selected skill file or its destination
+inventory requires a fresh preview.
+
+Sync writes portable `SKILL.md` and supporting files under `skills/NAME/`,
+preserving supporting-file bytes and whether they are executable. Matching
+files can be replaced; destination-only files and unselected skills stay
+untouched, even if a selected skill disappears from the source. Skills are
+never executed during sync. Review their instructions and scripts before use.

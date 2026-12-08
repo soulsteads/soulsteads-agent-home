@@ -21,27 +21,10 @@ NOT_TRANSFERRED = (
 )
 
 
-def _skills(workspace, names, snapshot):
-    result = {}
+def _skill_trees(roots, snapshot):
+    """Read bounded, regular files belonging to explicitly selected skill trees."""
     count = 0
-    for name in names:
-        root = workspace / "skills" / name
-        snapshot.directory(root)
-        raw = snapshot.read(root / "SKILL.md")
-        header = re.match(rb"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", raw or b"", re.S)
-        if not header:
-            raise ImportErrorSafe("selected skill requires SKILL.md with YAML frontmatter")
-        fields = _yaml(header.group(1))
-        metadata = fields.get("metadata", {})
-        if set(fields) - _PORTABLE_FIELDS or (
-            isinstance(metadata, dict) and {"openclaw", "clawdbot", "clawdis", "hermes"} & metadata.keys()
-        ):
-            raise ImportErrorSafe("OpenClaw-specific skill metadata requires manual review before import")
-        try:
-            raw.decode("utf-8")
-            portable = convert_skill(raw, name)
-        except (ValueError, UnicodeError):
-            raise ImportErrorSafe("invalid portable metadata or text in selected skill") from None
+    for root in roots:
         pending = [root]
         while pending:
             directory = pending.pop()
@@ -55,7 +38,7 @@ def _skills(workspace, names, snapshot):
                             raise ImportErrorSafe("skill inventory exceeds import limit")
                         item = directory / entry.name
                         relative = item.relative_to(root)
-                        if entry.name.startswith(".") or core._secret_path(relative):
+                        if entry.name.startswith(".") or "\\" in entry.name or core._secret_path(relative):
                             raise ImportErrorSafe("selected skill contains hidden or credential paths")
                         info = entry.stat(follow_symlinks=False)
                         if stat.S_ISDIR(info.st_mode):
@@ -67,11 +50,44 @@ def _skills(workspace, names, snapshot):
                             if data is None:
                                 raise ImportErrorSafe("skill changed during inspection")
                             mode = 0o700 if snapshot.files[item][1][2] & 0o111 else 0o600
-                            result[Path(name) / relative] = (portable if item.name == "SKILL.md" else data, mode)
+                            yield Path(root.name) / relative, (data, mode)
                         else:
                             raise ImportErrorSafe("selected skill contains links or special files")
             finally:
                 os.close(fd)
+
+
+def _skills(workspace, names, snapshot, *, missing_ok=False):
+    roots, headers = [], {}
+    for name in names:
+        root = workspace / "skills" / name
+        try:
+            snapshot.directory(root)
+        except FileNotFoundError:
+            if not missing_ok:
+                raise
+            if snapshot.read(root / "SKILL.md") is not None or root not in snapshot.absent and root.parent not in snapshot.absent:
+                raise ImportErrorSafe("selected skill appeared during inspection")
+            continue
+        raw = snapshot.read(root / "SKILL.md")
+        header = re.match(rb"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", raw or b"", re.S)
+        if not header:
+            raise ImportErrorSafe("selected skill requires SKILL.md with YAML frontmatter")
+        fields = _yaml(header.group(1))
+        metadata = fields.get("metadata", {})
+        if set(fields) - _PORTABLE_FIELDS or (
+            isinstance(metadata, dict) and {"openclaw", "clawdbot", "clawdis", "hermes"} & metadata.keys()
+        ):
+            raise ImportErrorSafe("OpenClaw-specific skill metadata requires manual review before import")
+        try:
+            raw.decode("utf-8")
+            headers[name] = convert_skill(raw, name)
+        except (ValueError, UnicodeError):
+            raise ImportErrorSafe("invalid portable metadata or text in selected skill") from None
+        roots.append(root)
+    result = {}
+    for path, (data, mode) in _skill_trees(roots, snapshot):
+        result[path] = (headers[path.parts[0]] if path.name == "SKILL.md" else data, mode)
     return result
 
 

@@ -371,7 +371,7 @@ def _names(value):
     return {item.strip() for item in value if item.strip()}
 
 
-def _skills(selected, config, snap, platform, unsupported):
+def _skills(selected, config, snap, platform, unsupported, *, names=None):
     settings = config.get("skills") or {}
     if not isinstance(settings, dict):
         raise ImportErrorSafe("skills settings must be a mapping")
@@ -471,7 +471,7 @@ def _skills(selected, config, snap, platform, unsupported):
         if metadata.get("environments"):
             unsupported.append("environment-conditioned skills require manual review")
             continue
-        if name not in disabled and host_match:
+        if name not in disabled and host_match and (names is None or name in names):
             enabled[name] = path.parent
     result = {}
     for path in sorted(paths):
