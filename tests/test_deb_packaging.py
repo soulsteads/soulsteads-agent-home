@@ -38,7 +38,7 @@ class DebianPackageTests(unittest.TestCase):
             version = subprocess.check_output([dpkg_deb, "-f", str(packages[0]), "Version"], text=True).strip()
             filename_version = version.replace(":", "%3a")
             self.assertEqual(packages[0].name, f"soulsteads-agent-home_{filename_version}_all.deb")
-            self.assertIn("Maintainer: Soulsteads", control.splitlines())
+            self.assertIn("Maintainer: Soulsteads <soulsteads@gmail.com>", control.splitlines())
             self.assertIn("Depends: python3 (>= 3.11), git", control)
             self.assertIn("Recommends: python3-yaml, python3-tomlkit, python3-secretstorage", control)
             listing = subprocess.check_output([dpkg_deb, "-c", str(packages[0])], text=True)
