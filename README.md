@@ -2,6 +2,10 @@
   <img src="assets/banner.svg" alt="Soulsteads Agent Home" width="720" />
 </p>
 
+# Soulsteads Agent Home
+
+**Keep an agent’s durable files and configuration in a local, Git-tracked home.**
+
 <p align="center">
   <strong>Define your agent once. Keep its files under your control.</strong><br/>
   Define your agent once. Generate native configuration for your chosen harness.
@@ -9,6 +13,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="License: Apache 2.0" /></a>
+  <a href="https://github.com/soulsteads/soulsteads-agent-home/actions/workflows/test.yml"><img src="https://github.com/soulsteads/soulsteads-agent-home/actions/workflows/test.yml/badge.svg?branch=main" alt="GitHub Actions checks" /></a>
   <img src="https://img.shields.io/badge/python-3.11%2B-informational?logo=python" alt="Python 3.11 or newer" />
   <img src="https://img.shields.io/badge/storage-local%20Git-38bdf8" alt="Storage: local Git" />
 </p>
@@ -22,6 +27,22 @@
 </p>
 
 ---
+
+## What you can do
+
+Soulsteads Agent Home creates, imports, and maintains durable agent homes: their files, skills, and configuration. It prepares the home; it does not run model sessions. Use [Soulsteads Harness](https://github.com/soulsteads/soulsteads-agent-harness) to run sessions with models and explicitly granted tools.
+
+## Try it
+
+Start with a disposable local home using the [Get started guide](#get-started); the guide walks through installation and a first home. To see available commands without changing files, run `soulsteads --help`.
+
+## Guides
+
+- [Get started](#get-started)
+- [Create an agent home](#create-an-agent)
+- [Import an existing Hermes home](#import-from-hermes) or [OpenClaw home](#import-from-openclaw)
+- [Configure and launch](#configure-and-launch), including shared settings, harness settings, and optional Hindsight tools
+- [Skill improvement](#skill-improvement)
 
 ## Why Agent Home?
 

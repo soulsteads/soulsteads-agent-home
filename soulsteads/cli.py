@@ -38,7 +38,8 @@ def _learning_policy(args):
 def parser():
     result = argparse.ArgumentParser(
         prog="soulsteads",
-        description="Create and manage local, Git-tracked agent homes.",
+        description="Create and manage durable, Git-tracked agent homes: agent files, skills, and configuration. Homes prepare agents; they do not run model sessions.",
+        epilog="Next: use `soulsteads --help` to choose a command, then follow README.md: Get started for a first home and Configure and launch for runtime setup.",
     )
     result.add_argument(
         "--agents-dir",
