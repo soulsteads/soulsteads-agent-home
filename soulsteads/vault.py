@@ -1,4 +1,4 @@
-"""Agent-scoped credentials backed by the Linux Secret Service."""
+"""Agent-scoped credentials backed by the user's OS keyring."""
 
 import json
 import os
@@ -115,8 +115,14 @@ def _decode_entry(data):
 
 @contextmanager
 def _collection():
+    if sys.platform == "darwin":
+        from .keychain import collection
+
+        with collection() as keychain:
+            yield keychain
+        return
     if sys.platform != "linux":
-        raise HomeError("the credential vault requires Linux Secret Service")
+        raise HomeError("the credential vault requires macOS Keychain or Linux Secret Service")
     try:
         import secretstorage
         from jeepney.wrappers import DBusErrorResponse
