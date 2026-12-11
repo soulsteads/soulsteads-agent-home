@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import __version__
 from .runtimes import RUNTIMES
 
 
@@ -41,6 +42,7 @@ def parser():
         description="Create and manage durable, Git-tracked agent homes: agent files, skills, and configuration. Homes prepare agents; they do not run model sessions.",
         epilog="Next: use `soulsteads --help` to choose a command, then follow README.md: Get started for a first home and Configure and launch for runtime setup.",
     )
+    result.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     result.add_argument(
         "--agents-dir",
         type=Path,
