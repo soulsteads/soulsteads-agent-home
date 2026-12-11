@@ -278,7 +278,9 @@ def commit(home: Path, message: str | None = None) -> str:
         _error("no safe agent files to commit")
     _git(home, "add", "-A", "--", *paths)
     staged = _git(home, "diff", "--cached", "--name-only", "-z").stdout.split("\0")[:-1]
-    if not staged or any(not _allowed_path(path) for path in staged):
+    if not staged:
+        _error("no changes to commit")
+    if any(not _allowed_path(path) for path in staged):
         _error("index contains unsafe paths")
     if message is None:
         noun = "file" if len(staged) == 1 else "files"
@@ -293,6 +295,20 @@ def history(home: Path) -> str:
     return _git(home, "log", "--format=%H %s").stdout
 
 
+def _apply_index_patch(home: Path, patch: bytes, *, reverse: bool = False) -> None:
+    result = subprocess.run(
+        ["git", "-C", str(home), "-c", "core.hooksPath=/dev/null", "apply", "--index",
+         *(["--reverse"] if reverse else [])],
+        input=patch,
+        capture_output=True,
+        check=False,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+    )
+    if result.returncode:
+        detail = result.stderr.decode("utf-8", "replace").strip()
+        raise HomeError(detail or "Git could not apply the patch")
+
+
 def revert(home: Path, revision: str) -> str:
     home = Path(home)
     _validate_home(home)
@@ -302,8 +318,9 @@ def revert(home: Path, revision: str) -> str:
         _error("revision must be a hexadecimal commit id")
     _assert_clean(home)
     _assert_no_worktree_hardlinks(home)
+    original_head = _git(home, "rev-parse", "HEAD").stdout.strip()
     if _git(
-        home, "merge-base", "--is-ancestor", revision, "HEAD", check=False
+        home, "merge-base", "--is-ancestor", revision, original_head, check=False
     ).returncode:
         _error("revision must be an ancestor")
     tree = _git(home, "ls-tree", "-rz", revision).stdout.split("\0")[:-1]
@@ -322,7 +339,7 @@ def revert(home: Path, revision: str) -> str:
             _error("historical tree contains unsupported file modes")
         if not _allowed_path(name):
             _error("historical tree contains unsafe paths")
-    changed = _git(home, "diff", "--name-only", "-z", revision, "HEAD").stdout.split(
+    changed = _git(home, "diff", "--name-only", "-z", revision, original_head).stdout.split(
         "\0"
     )[:-1]
     if any(
@@ -333,27 +350,31 @@ def revert(home: Path, revision: str) -> str:
         _error("revision is already checked out")
     # Keep the reverse patch in bytes. Text mode rewrites CRLF as LF, and
     # git apply then rejects a settings file stored with Windows line endings.
-    patch = _git(home, "diff", "--binary", revision, "HEAD", text=False).stdout
-    applied = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(home),
-            "-c",
-            "core.hooksPath=/dev/null",
-            "apply",
-            "--reverse",
-            "--index",
-        ],
-        input=patch,
-        capture_output=True,
-        check=False,
-        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
-    )
-    if applied.returncode:
-        detail = applied.stderr.decode("utf-8", "replace").strip()
-        raise HomeError(f"cannot restore revision: {detail}")
-    _git(home, "commit", "-m", f"Restore {revision}")
+    patch = _git(home, "diff", "--binary", revision, original_head, text=False).stdout
+    try:
+        _apply_index_patch(home, patch, reverse=True)
+    except HomeError as exc:
+        raise HomeError(f"cannot restore revision: {exc}") from exc
+    try:
+        _git(home, "commit", "-m", f"Restore {revision}")
+    except (HomeError, OSError) as exc:
+        # Do not undo concurrent changes. Git apply also checks the affected
+        # worktree files against their staged preimages when using --index.
+        try:
+            if (
+                _git(home, "rev-parse", "HEAD").stdout.strip() != original_head
+                or _git(home, "diff", "--cached", "--quiet", revision, check=False).returncode
+                or _git(home, "diff", "--quiet", check=False).returncode
+            ):
+                raise HomeError("Git state changed before rollback")
+            _assert_no_worktree_hardlinks(home)
+            _apply_index_patch(home, patch)
+        except (HomeError, OSError) as rollback:
+            raise HomeError(
+                f"restore commit failed: {exc}; rollback could not be completed: "
+                f"{rollback}. Inspect git status and the staged diff before retrying."
+            ) from exc
+        raise HomeError(f"restore commit failed; previous snapshot restored: {exc}") from exc
     return _git(home, "rev-parse", "HEAD").stdout.strip()
 
 

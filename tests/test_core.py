@@ -192,6 +192,44 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(settings.read_bytes(), original)
             self.assertIn(f"Restore {baseline}", history(home))
 
+    def test_revert_signing_failure_leaves_home_ready_to_retry(self) -> None:
+        with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
+            root = Path(temporary)
+            home = create("helper", "pi", base=root / "agents", with_skills=False)
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(home), *args])
+
+            baseline = git("rev-parse", "HEAD").decode().strip()
+            soul = home / "SOUL.md"
+            updated = b"# Updated inventory instructions\n"
+            soul.write_bytes(updated)
+            before = commit(home, "Update inventory instructions")
+            index = git("ls-files", "--stage", "-z")
+            ignored = home / "workspace" / "report.txt"
+            ignored.write_bytes(b"local report\n")
+            signer = root / "refuse-signing"
+            signer.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            signer.chmod(0o700)
+            git("config", "gpg.format", "openpgp")
+            git("config", "gpg.program", str(signer))
+            git("config", "commit.gpgsign", "true")
+
+            with self.assertRaisesRegex(HomeError, "failed to sign"):
+                revert(home, baseline)
+            self.assertEqual(git("rev-parse", "HEAD").decode().strip(), before)
+            self.assertEqual(git("ls-files", "--stage", "-z"), index)
+            self.assertEqual(git("status", "--porcelain"), b"")
+            self.assertEqual(soul.read_bytes(), updated)
+            self.assertEqual(ignored.read_bytes(), b"local report\n")
+
+            git("config", "commit.gpgsign", "false")
+            restored = revert(home, baseline)
+            self.assertEqual(git("rev-parse", f"{restored}^"), (before + "\n").encode())
+            self.assertEqual(git("rev-parse", f"{restored}^{{tree}}"),
+                             git("rev-parse", f"{baseline}^{{tree}}"))
+            self.assertEqual(ignored.read_bytes(), b"local report\n")
+
     def test_load_reads_only_standalone_manifest(self) -> None:
         with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
             home = create("ada", "opencode", base=Path(temporary) / "agents")
