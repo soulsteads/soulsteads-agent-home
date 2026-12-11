@@ -18,7 +18,8 @@ class SourceSyncTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        # macOS temporary paths can pass through the /var symlink.
+        self.root = Path(temp.name).resolve()
         self.home = core.create("helper", "opencode", path=self.root / "helper", with_skills=False)
         self.workspace = self.root / "openclaw-workspace"
         self.workspace.mkdir()
