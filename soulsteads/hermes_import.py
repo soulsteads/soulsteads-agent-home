@@ -783,6 +783,10 @@ def _apply_import(name, runtime, kind, plan, *, path, base, allow_partial, sourc
             destination.write_bytes(raw)
             destination.chmod(0o600)
         report.update(status="imported")
+        if kind == "hermes":
+            from .compatibility import mark_copied
+
+            mark_copied(report["compatibility"]["readiness"])
         private_receipt = {
             **report,
             "source_path": str(selected),
