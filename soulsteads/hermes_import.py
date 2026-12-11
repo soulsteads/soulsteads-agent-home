@@ -10,6 +10,7 @@ import re
 import secrets
 import shutil
 import stat
+import sys
 from pathlib import Path
 from typing import NoReturn
 
@@ -663,10 +664,15 @@ def _mkdir_parent(path):
 def _publish(stage_fd, parent_fd, destination):
     """No-replace directory publication. Never fall back to overwrite-capable rename."""
     libc = ctypes.CDLL(None, use_errno=True)
-    rename = getattr(libc, "renameat2", None)
+    if sys.platform == "darwin":
+        rename = getattr(libc, "renameatx_np", None)
+        flags = 0x00000004  # RENAME_EXCL
+    else:
+        rename = getattr(libc, "renameat2", None)
+        flags = 1  # RENAME_NOREPLACE
     if rename is None:
         raise ImportErrorSafe(
-            "atomic no-replace import publication requires Linux renameat2"
+            "atomic no-replace import publication requires Linux renameat2 or macOS renameatx_np"
         )
     rename.argtypes = [
         ctypes.c_int,
@@ -676,7 +682,7 @@ def _publish(stage_fd, parent_fd, destination):
         ctypes.c_uint,
     ]
     rename.restype = ctypes.c_int
-    if rename(stage_fd, b"home", parent_fd, os.fsencode(destination), 1):
+    if rename(stage_fd, b"home", parent_fd, os.fsencode(destination), flags):
         code = ctypes.get_errno()
         if code == errno.EEXIST:
             raise ImportErrorSafe("destination already exists; nothing was overwritten")

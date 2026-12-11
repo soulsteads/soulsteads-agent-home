@@ -1,6 +1,5 @@
 """Synthetic migration compatibility acceptance tests; no real profile fixtures."""
 
-import ctypes
 import json
 import sys
 import tempfile
@@ -75,16 +74,14 @@ class CompatibilityTests(unittest.TestCase):
         self.assertEqual(report["unsupported"], [])
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Apply requires Linux no-replace publication"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
-    def test_basic_import_succeeds_with_no_unsupported_settings_on_linux(self):
-        if not hasattr(ctypes.CDLL(None), "renameat2"):
-            self.skipTest("Apply requires renameat2")
+    def test_basic_import_succeeds_with_no_unsupported_settings(self):
         report, _ = self.findings("model: false\n")
         applied = import_profile("helper", self.source, path=self.destination)
         self.assertEqual(applied["compatibility"], report["compatibility"])
 
-    def test_apply_refuses_missing_renameat2_without_publishing(self):
+    def test_apply_refuses_missing_exclusive_rename_without_publishing(self):
         from types import SimpleNamespace
         from unittest.mock import patch
 
@@ -95,7 +92,7 @@ class CompatibilityTests(unittest.TestCase):
             ),
             self.assertRaisesRegex(
                 ImportErrorSafe,
-                "^atomic no-replace import publication requires Linux renameat2$",
+                "^atomic no-replace import publication requires Linux renameat2 or macOS renameatx_np$",
             ),
         ):
             import_profile("helper", self.source, path=self.destination)

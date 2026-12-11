@@ -153,8 +153,8 @@ class NativeConfigTests(unittest.TestCase):
     def test_imported_identity_is_used_by_native_projections(self):
         import sys
 
-        if sys.platform != "linux":
-            self.skipTest("atomic import publication requires Linux")
+        if sys.platform not in {"linux", "darwin"}:
+            self.skipTest("atomic import publication requires Linux or macOS")
         from soulsteads.hermes_import import import_profile
 
         source = Path(self.tmp.name) / "source"
