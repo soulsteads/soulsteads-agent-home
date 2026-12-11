@@ -298,7 +298,7 @@ def parser():
         "--credential", action="append", default=[], metavar="ENV=ALIAS[.FIELD]",
         help="Inject one vault value or login field into the runtime environment; repeat as needed",
     )
-    vault = commands.add_parser("vault", help="Manage Home credentials in the Linux keyring")
+    vault = commands.add_parser("vault", help="Manage Home credentials in the OS keyring")
     vault_commands = vault.add_subparsers(dest="vault_command", required=True)
     put = vault_commands.add_parser("set", help="Add or rotate a credential without displaying it")
     put.add_argument("agent")

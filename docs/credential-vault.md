@@ -1,17 +1,18 @@
 # Agent credential vault
 
 Use the optional vault to keep provider API keys and integration credentials out
-of your Git-tracked Agent Home. Agent Home stores them in the current Linux
-user's default [Secret Service](https://specifications.freedesktop.org/secret-service/latest/)
-keyring. It doesn't create a Home file or fall back to plaintext.
+of your Git-tracked Agent Home. Agent Home uses the current user's default
+macOS Keychain or Linux [Secret Service](https://specifications.freedesktop.org/secret-service/latest/)
+keyring. Credentials remain in the OS keyring.
 
 ## Set up and use
 
 Install the `vault` extra from the source checkout (`uv tool install '.[vault]'`
-or `python -m pip install '.[vault]'` in your virtual environment). You need a
-trusted D-Bus user session and an existing, persistent, unlocked default keyring
-(such as GNOME Keyring). Set up and unlock the keyring using your OS tools;
-Soulsteads does not create an account, set up a daemon, or unlock a collection.
+or `python -m pip install '.[vault]'` in your virtual environment).
+On macOS, use an unlocked default Keychain that grants the installed Python
+interpreter access to its Soulsteads items. On Linux, use a trusted D-Bus user
+session with an existing, persistent, unlocked default keyring such as GNOME
+Keyring. Use your OS tools to manage and unlock the selected keyring.
 Ordinary commands and unbound launches don't require this extra.
 
 With an existing Home named `helper`:
@@ -94,6 +95,6 @@ such as API keys still use `set` without `--login` and bindings without a field.
   requests. Only grant credentials to trusted Homes, projects, and runtimes;
   prefer provider-scoped, least-privilege credentials. Native sign-in and
   session storage remain the harness's responsibility.
-- Other platforms and headless services without a usable Secret Service session
-  are not supported by this vault. Continue using native authentication or
-  your deployment's established secret-injection mechanism there.
+- Headless deployments need a usable Keychain or Secret Service session. Native
+  authentication or the deployment's secret-injection mechanism can supply
+  credentials when the OS keyring is unavailable.
