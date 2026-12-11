@@ -25,7 +25,7 @@ class HermesImportTests(unittest.TestCase):
         self.destination = self.root / "new-home"
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_empty_config_remains_a_plain_import_and_verifies(self):
         from soulsteads.verification import verify_home
@@ -37,7 +37,7 @@ class HermesImportTests(unittest.TestCase):
         self.assertEqual(verify_home(self.destination)["status"], "passed")
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_local_memory_opt_out_allows_plain_import_without_memory_document(self):
         from soulsteads.verification import verify_home
@@ -93,7 +93,7 @@ class HermesImportTests(unittest.TestCase):
         self.assertFalse(self.destination.exists())
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_hindsight_source_reference_is_private_and_unchanged(self):
         directory = self.source / "hindsight"
@@ -114,7 +114,7 @@ class HermesImportTests(unittest.TestCase):
         )
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_import_converts_portable_skills_for_every_harness(self):
         skill = self.skill("category/sample", "sample")
@@ -170,7 +170,7 @@ class HermesImportTests(unittest.TestCase):
         self.assertFalse(self.destination.exists())
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_public_reports_hide_absolute_paths_and_receipt_preserves_provenance(self):
         workspace = self.root / "workspace"
@@ -200,7 +200,7 @@ class HermesImportTests(unittest.TestCase):
         self.assertNotIn(".runtime/", tracked)
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_apply_creates_standard_home_without_touching_source(self):
         memories = self.source / "memories"
@@ -251,7 +251,7 @@ class HermesImportTests(unittest.TestCase):
         return directory
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_enabled_skills_and_nested_disable_filters(self):
         parent = self.skill("category/parent", "parent-skill")
@@ -285,7 +285,7 @@ class HermesImportTests(unittest.TestCase):
         self.assertFalse(self.destination.exists())
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_external_discovery_requires_partial_acknowledgement(self):
         (self.source / "config.yaml").write_text(
@@ -311,7 +311,7 @@ class HermesImportTests(unittest.TestCase):
         self.assertFalse((self.source / "another").exists())
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_private_config_and_opt_in_env_never_enter_git_or_stdout(self):
         marker = "SYNTHETIC_VALUE_NOT_A_REAL_CREDENTIAL"
@@ -363,7 +363,7 @@ class HermesImportTests(unittest.TestCase):
                 self.assertFalse(self.destination.exists())
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_config_aliases_support_inspect_and_apply_without_source_mutation(self):
         self.skill("disabled", "disabled-skill")
@@ -503,7 +503,7 @@ class HermesImportTests(unittest.TestCase):
         self.assertEqual((self.destination / "keep").read_text(), "UNCHANGED")
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_workspace_fallback_and_memory_precedence(self):
         workspace = self.root / "workspace"
@@ -562,7 +562,7 @@ class HermesImportTests(unittest.TestCase):
                 self.assertIn(enabled, report["files"])
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_apply_keeps_templates_instead_of_disabled_source_context(self):
         (self.source / "config.yaml").write_text(
@@ -647,7 +647,7 @@ class HermesImportTests(unittest.TestCase):
         self.assertFalse(list(self.root.glob(".hermes-import-*")))
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_final_destination_rebind_is_not_reported_as_success(self):
 

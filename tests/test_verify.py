@@ -65,8 +65,8 @@ class VerifyTests(unittest.TestCase):
         for mask in (0o002, 0o022):
             for runtime in RUNTIMES:
                 for operation in ("create", "import"):
-                    if operation == "import" and sys.platform != "linux":
-                        continue  # Atomic import publication requires Linux renameat2.
+                    if operation == "import" and sys.platform not in {"linux", "darwin"}:
+                        continue  # Atomic import publication requires Linux or macOS.
                     with self.subTest(
                         mask=oct(mask), runtime=runtime, operation=operation
                     ):

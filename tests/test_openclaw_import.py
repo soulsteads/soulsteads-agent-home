@@ -48,7 +48,7 @@ class OpenClawImportTests(unittest.TestCase):
         self.assertNotIn('private fixture', out)
         self.assertFalse(self.target.exists())
 
-    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    @unittest.skipUnless(sys.platform in {'linux', 'darwin'}, 'Atomic import publication requires Linux or macOS')
     def test_apply_creates_new_home_with_selected_files_and_no_runtime_state(self):
         status, out, err = self.call('--apply', '--include-memory')
         self.assertEqual((status, err), (0, ''))
@@ -70,7 +70,7 @@ class OpenClawImportTests(unittest.TestCase):
             timeout=15, check=False,
         )
 
-    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    @unittest.skipUnless(sys.platform in {'linux', 'darwin'}, 'Atomic import publication requires Linux or macOS')
     def test_verify_reports_historical_openclaw_import_without_source_access(self):
         status, out, err = self.call('--apply')
         self.assertEqual((status, err), (0, ''))
@@ -93,7 +93,7 @@ class OpenClawImportTests(unittest.TestCase):
         self.assertNotIn(str(self.root), result.stdout)
         self.assertNotIn('private fixture', result.stdout)
 
-    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    @unittest.skipUnless(sys.platform in {'linux', 'darwin'}, 'Atomic import publication requires Linux or macOS')
     def test_verify_reports_unavailable_openclaw_history_without_echoing_invalid_values(self):
         status, _, err = self.call('--apply')
         self.assertEqual((status, err), (0, ''))
@@ -112,7 +112,7 @@ class OpenClawImportTests(unittest.TestCase):
                 self.assertNotIn('PRIVATE_DOCUMENT_SENTINEL', result.stdout)
                 self.assertEqual(receipt.read_bytes(), body)
 
-    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    @unittest.skipUnless(sys.platform in {'linux', 'darwin'}, 'Atomic import publication requires Linux or macOS')
     def test_verify_rejects_conflicting_curated_memory_history(self):
         status, _, err = self.call('--apply', '--include-memory')
         self.assertEqual((status, err), (0, ''))
@@ -128,7 +128,7 @@ class OpenClawImportTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout).get('openclaw_migration'), {'status': 'unavailable'})
 
-    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    @unittest.skipUnless(sys.platform in {'linux', 'darwin'}, 'Atomic import publication requires Linux or macOS')
     def test_verify_does_not_follow_a_linked_openclaw_receipt(self):
         status, _, err = self.call('--apply')
         self.assertEqual((status, err), (0, ''))
@@ -145,7 +145,7 @@ class OpenClawImportTests(unittest.TestCase):
         self.assertIn('private-storage', {finding['id'] for finding in report['findings']})
         self.assertNotIn(str(self.root), result.stdout)
 
-    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    @unittest.skipUnless(sys.platform in {'linux', 'darwin'}, 'Atomic import publication requires Linux or macOS')
     def test_verify_keeps_openclaw_history_when_structural_checks_fail(self):
         status, _, err = self.call('--apply')
         self.assertEqual((status, err), (0, ''))
@@ -157,7 +157,7 @@ class OpenClawImportTests(unittest.TestCase):
         self.assertEqual(report['status'], 'failed')
         self.assertEqual(report.get('openclaw_migration', {}).get('status'), 'recorded')
 
-    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    @unittest.skipUnless(sys.platform in {'linux', 'darwin'}, 'Atomic import publication requires Linux or macOS')
     def test_verify_text_summary_is_opt_in_and_preserves_exit_codes(self):
         status, _, err = self.call('--apply')
         self.assertEqual((status, err), (0, ''))
@@ -215,7 +215,7 @@ class OpenClawImportTests(unittest.TestCase):
             status, _, err = self.call()
         self.assertEqual((status, err), (0, ''))
 
-    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    @unittest.skipUnless(sys.platform in {'linux', 'darwin'}, 'Atomic import publication requires Linux or macOS')
     def test_imports_only_requested_workspace_skills(self):
         (self.source / 'skills').mkdir(mode=0o700)
         for name in ('choose', 'skip'):
@@ -234,7 +234,7 @@ class OpenClawImportTests(unittest.TestCase):
         self.assertEqual((self.target / 'skills/choose/helper.sh').read_bytes(), b'exit 99\n')
         self.assertTrue(os.access(self.target / 'skills/choose/helper.sh', os.X_OK))
 
-    @unittest.skipUnless(sys.platform.startswith('linux'), 'apply uses Linux no-replace publication')
+    @unittest.skipUnless(sys.platform in {'linux', 'darwin'}, 'Atomic import publication requires Linux or macOS')
     def test_imported_quoted_skill_can_be_reinstalled_with_supporting_files(self):
         skill = self.source / 'skills' / 'qa-release-notes'
         skill.mkdir(parents=True, mode=0o700)

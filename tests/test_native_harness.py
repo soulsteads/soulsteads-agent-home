@@ -18,7 +18,8 @@ class NativeHarnessTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.home = core.create("n1", "soulsteads", Path(self.tmp.name) / "n1")
+        self.root = Path(self.tmp.name).resolve()
+        self.home = core.create("n1", "soulsteads", self.root / "n1")
 
     def text(self):
         return (self.home / FILE).read_text()
@@ -143,18 +144,18 @@ class NativeHarnessTests(unittest.TestCase):
 
     def test_external_runtimes_still_reject_workspace_write(self):
         for runtime in ("claude", "codex", "opencode", "pi"):
-            home = core.create("ext-" + runtime, runtime, Path(self.tmp.name) / runtime)
+            home = core.create("ext-" + runtime, runtime, self.root / runtime)
             with self.assertRaises(core.HomeError):
                 native_config.configure_shared(home, {"permission": "workspace-write"})
 
     def test_native_agent_id_limit_checked_before_mutation(self):
-        ok = core.create("a" * 64, "soulsteads", Path(self.tmp.name) / "ok")
+        ok = core.create("a" * 64, "soulsteads", self.root / "ok")
         self.assertIn('id = "' + "a" * 64 + '"', (ok / FILE).read_text())
         long = "a" * 65
         with self.assertRaises(core.HomeError):
-            core.create(long, "soulsteads", Path(self.tmp.name) / "bad")
-        self.assertFalse((Path(self.tmp.name) / "bad").exists())
-        ext = core.create(long, "claude", Path(self.tmp.name) / "ext")
+            core.create(long, "soulsteads", self.root / "bad")
+        self.assertFalse((self.root / "bad").exists())
+        ext = core.create(long, "claude", self.root / "ext")
         before = subprocess.run(["git", "-C", str(ext), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
         with self.assertRaises(core.HomeError):
             core.configure(ext, "soulsteads")

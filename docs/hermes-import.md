@@ -11,9 +11,9 @@ select `soulsteads config <home> --learning propose` or an explicitly named
 learning guidance; it does not translate Hermes-only tools or grant permissions.
 See [learning configuration](runtimes.md#learning-configuration).
 
-Inspection uses POSIX file-safety checks. **Applying imports currently requires
-Linux with `renameat2`** for atomic no-overwrite publication; unsupported platforms
-refuse rather than fall back to a replacement rename.
+Inspection uses POSIX file-safety checks. Applying imports uses `renameat2` on
+Linux and `renameatx_np` on macOS to publish the new home atomically. The
+destination filesystem must support exclusive rename.
 
 Use the source owner's account and an authorized source directory. Do not import
 somebody else's profile merely because you can read it. All examples below are

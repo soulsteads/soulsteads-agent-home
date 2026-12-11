@@ -28,7 +28,7 @@ class CLITests(unittest.TestCase):
             self.assertIn(command, result.stdout)
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_import_hermes_inspect_apply_and_dry_run(self):
         with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as tmp:
@@ -64,7 +64,7 @@ class CLITests(unittest.TestCase):
             self.assertNotIn("Traceback", repeated.stderr)
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_import_hermes_config_aliases_inspect_and_apply(self):
         with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as tmp:

@@ -19,7 +19,7 @@ class SkillReviewTests(unittest.TestCase):
         self.home = core.create(
             "sample",
             "pi",
-            path=Path(self.temp.name) / "home",
+            path=Path(self.temp.name).resolve() / "home",
             learning={"mode": "propose", "skills": []},
         )
         self.skill = self.home / "skills/starter/SKILL.md"
