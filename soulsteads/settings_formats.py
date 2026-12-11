@@ -9,10 +9,15 @@ from typing import Any
 
 from .core import HomeError
 
+_JSONC_LINE_END = re.compile(r"[\r\n]")
+
 
 def _jsonc_clean(text: str, *, trailing=True) -> str:
     """Remove JSONC comments and trailing commas without touching string data."""
     out = list(text)
+    if text.startswith("\ufeff"):
+        # Preserve source offsets while making a leading BOM parse as whitespace.
+        out[0] = " "
     i = 0
     quote = False
     escape = False
@@ -31,8 +36,8 @@ def _jsonc_clean(text: str, *, trailing=True) -> str:
             quote = True
             i += 1
         elif ch == "/" and i + 1 < len(text) and text[i + 1] == "/":
-            j = text.find("\n", i)
-            j = len(text) if j < 0 else j
+            ending = _JSONC_LINE_END.search(text, i + 2)
+            j = ending.start() if ending else len(text)
             for k in range(i, j):
                 out[k] = " "
             i = j
@@ -293,6 +298,8 @@ def update_jsonc(text: str, edits: list[tuple[tuple[str, ...], Any]]) -> str:
             table = meta[3]
         else:
             start, end = meta[2]
+            if json.dumps(node, sort_keys=True) == json.dumps(value, sort_keys=True):
+                continue
             encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
             result = result[:start] + encoded + result[end:]
         parse_jsonc(result)

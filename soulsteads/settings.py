@@ -73,7 +73,7 @@ def _plain(value, depth=0):
     )
 
 
-def _parse(text, fmt):
+def _parse(text, fmt, *, allow_bom=False):
     if text is None:
         return {}
     if fmt == "toml":
@@ -81,7 +81,7 @@ def _parse(text, fmt):
     else:
         if fmt == "json":
             try:
-                json.loads(text)
+                json.loads(text[1:] if allow_bom and text.startswith("\ufeff") else text)
             except (ValueError, RecursionError) as exc:
                 raise core.HomeError("native settings require strict JSON") from exc
         value = _plain(parse_jsonc(text))
@@ -125,7 +125,7 @@ def _documents(home, runtime, snap):
     for relative in candidates:
         texts[relative] = snap.read(home / relative)
         fmt = "json" if relative == spec.get("mcp_file") else spec["format"]
-        data[relative] = _parse(texts[relative], fmt)
+        data[relative] = _parse(texts[relative], fmt, allow_bom=runtime == "opencode")
     primary = (
         "opencode.jsonc"
         if runtime == "opencode" and texts.get("opencode.jsonc") is not None
@@ -449,7 +449,7 @@ def _preserve_owned(runtime, before, after, manifest):
             raise core.HomeError("managed Codex hooks feature changed")
 
 
-def _render(fmt, text, changes):
+def _render(fmt, text, changes, *, allow_bom=False):
     working = text if text is not None else ("" if fmt == "toml" else "{}\n")
     managed = ""
     if fmt == "toml":
@@ -469,7 +469,7 @@ def _render(fmt, text, changes):
                 else delete_jsonc(working, path)
             )
             continue
-        current = _parse(working, fmt)
+        current = _parse(working, fmt, allow_bom=allow_bom)
         if (
             fmt == "toml"
             and managed
@@ -504,6 +504,32 @@ def _render(fmt, text, changes):
     return managed + working
 
 
+def _reject_shared_conflicts(runtime, manifest, changes, after):
+    """Keep native settings plans from overriding canonical shared intent."""
+    shared_owned = manifest.get("shared_owned", {})
+    if not isinstance(shared_owned, dict):
+        raise core.HomeError("invalid shared ownership metadata")
+    owned_runtime = shared_owned.get(runtime, {})
+    if not isinstance(owned_runtime, dict):
+        raise core.HomeError("invalid shared ownership metadata")
+    spec = _runtime(runtime)
+    for surface, entries in owned_runtime.items():
+        if surface not in {"main", "mcp"} or not isinstance(entries, dict):
+            raise core.HomeError("invalid shared ownership metadata")
+        for key, canonical in entries.items():
+            path = (key,) if surface == "main" else (spec["mcp"], key)
+            touched = any(
+                changed[: min(len(changed), len(path))]
+                == path[: min(len(changed), len(path))]
+                for _op, changed, _value, _alias in changes
+            )
+            if touched and not _same(_resolved(after, path, _MISSING), canonical):
+                raise core.HomeError(
+                    "native settings conflict with canonically shared-owned "
+                    f"setting {surface}.{key}; use config --shared-json to change it"
+                )
+
+
 def _make_plan(home, runtime, changes, version, chain, snap):
     spec, primary, texts, data, ambiguous = _documents(home, runtime, snap)
     if ambiguous:
@@ -513,6 +539,7 @@ def _make_plan(home, runtime, changes, version, chain, snap):
     if not isinstance(changes, list) or len(changes) > 256:
         raise core.HomeError("changes must be a list of at most 256 operations")
     parsed = [_change(change, runtime) for change in changes]
+
     proposed = copy.deepcopy(data)
     grouped = {}
     for change in parsed:
@@ -523,6 +550,7 @@ def _make_plan(home, runtime, changes, version, chain, snap):
     before = _combined(runtime, primary, data)
     after = _combined(runtime, primary, proposed)
     _preserve_owned(runtime, before, after, manifest)
+    _reject_shared_conflicts(runtime, manifest, parsed, after)
     writes = {}
     for relative, edits in grouped.items():
         fmt = "json" if relative == spec.get("mcp_file") else spec["format"]
@@ -532,8 +560,12 @@ def _make_plan(home, runtime, changes, version, chain, snap):
             and _same(data[relative], proposed[relative])
         ):
             continue
-        rendered = _render(fmt, texts[relative], edits)
-        if not _same(_parse(rendered, fmt), proposed[relative]):
+        rendered = _render(
+            fmt, texts[relative], edits, allow_bom=runtime == "opencode"
+        )
+        if not _same(
+            _parse(rendered, fmt, allow_bom=runtime == "opencode"), proposed[relative]
+        ):
             raise core.HomeError("native rendering did not reproduce the preview")
         if len(rendered.encode("utf-8")) > native.MAX_FILE_BYTES:
             raise core.HomeError("native settings output exceeds the size limit")
@@ -895,8 +927,37 @@ def export_profile(home, runtime):
                 "ambiguous OpenCode documents cannot be exported as one profile"
             )
         values = _combined(runtime, primary, data)
+        manifest = _parse(snap.read(home / _MANIFEST), "json")
+        automation = manifest.get("hindsight_automation")
+        from .memory_automation import command_hooks, enabled
+
+        managed_hooks = command_hooks(runtime, automation)
+        generated_codex_hooks = False
+        if runtime == "codex" and enabled(automation):
+            from .runtimes import CODEX_BEGIN, CODEX_END
+
+            text = snap.read(home / spec["file"]) or ""
+            if text.startswith(CODEX_BEGIN) and CODEX_END in text:
+                prefix = _parse(text[: text.index(CODEX_END)], "toml")
+                generated_codex_hooks = _resolved(prefix, ("features", "hooks"), None) is True
 
         def clean(value, path=()):
+            if path == ("features", "hooks") and generated_codex_hooks:
+                omissions.append(
+                    {"path": _encoded(path), "reason": "Soulsteads-owned field"}
+                )
+                return _MISSING
+            if runtime == "claude" and len(path) == 2 and path[0] == "hooks":
+                owned = managed_hooks.get(path[1], [])
+                if owned and isinstance(value, list):
+                    portable = [item for item in value if not any(_same(item, group) for group in owned)]
+                    if len(portable) != len(value):
+                        omissions.append(
+                            {"path": _encoded(path), "reason": "Soulsteads-owned field"}
+                        )
+                        if not portable:
+                            return _MISSING
+                        value = portable
             if (
                 len(path) == 1
                 and path[0] in OWNED_IDENTITY[runtime]
@@ -912,6 +973,11 @@ def export_profile(home, runtime):
                     child = clean(item, path + (key,))
                     if child is not _MISSING:
                         result[key] = child
+                if not result and value and (
+                    (runtime == "claude" and path == ("hooks",))
+                    or (generated_codex_hooks and path == ("features",))
+                ):
+                    return _MISSING
                 return result
             try:
                 _secret_check(value, path, runtime)
@@ -955,18 +1021,63 @@ def plan_import(home, runtime, profile, *, version=None):
     if not isinstance(values, dict):
         raise core.HomeError("settings profile values must be an object")
     _secret_check(values, runtime=runtime)
+    with _snapshot(home) as (home, _fd, chain, snap):
+        if runtime == "claude" and isinstance(values.get("hooks"), dict):
+            _preserve_imported_claude_hooks(home, values["hooks"], snap)
+        changes = _profile_changes(runtime, values)
+        return _make_plan(home, runtime, changes, version, chain, snap)[0]
+
+
+def _preserve_imported_claude_hooks(home, imported, snap):
+    from .memory_automation import command_hooks
+
+    manifest = _parse(snap.read(home / _MANIFEST), "json")
+    owned = command_hooks("claude", manifest.get("hindsight_automation"))
+    if not owned:
+        return
+    _, primary, _, documents, _ = _documents(home, "claude", snap)
+    current = documents[primary].get("hooks", {})
+    if not isinstance(current, dict):
+        return
+    for event, groups in owned.items():
+        destination = current.get(event, [])
+        proposed = imported.get(event, [])
+        if not isinstance(destination, list) or not isinstance(proposed, list):
+            continue  # The generic ownership guard rejects malformed events.
+        for group in groups:
+            existing = sum(_same(group, item) for item in proposed)
+            positions = [i for i, item in enumerate(destination) if _same(group, item)]
+            for i in positions[existing:]:
+                proposed.insert(i, copy.deepcopy(group))
+        if proposed:
+            imported[event] = proposed
+
+
+def _profile_changes(runtime, values):
     changes = []
+
+    def set_value(path, value):
+        changes.append({"op": "set", "path": _encoded(path), "value": value})
+
     mcp_root = runtime_spec(runtime)["mcp"]
     for key, value in values.items():
         if key == mcp_root:
             if not isinstance(value, dict):
                 raise core.HomeError("profile MCP settings must be an object")
-            # Export omits owned Hindsight wiring. Import only the explicitly
-            # portable entries; never replace the destination's whole MCP map.
             for name, server in value.items():
-                changes.append(
-                    {"op": "set", "path": _encoded((key, name)), "value": server}
-                )
+                # A legacy server can itself be named "servers".
+                if (
+                    runtime == "opencode" and name == "servers" and isinstance(server, dict)
+                    and server.get("type") not in ("local", "remote")
+                ):
+                    for server_name, server_value in server.items():
+                        set_value((key, name, server_name), server_value)
+                else:
+                    set_value((key, name), server)
+        elif runtime == "codex" and key == "features" and isinstance(value, dict):
+            # An omitted managed flag must not be erased by replacing its table.
+            for name, flag in value.items():
+                set_value((key, name), flag)
         else:
-            changes.append({"op": "set", "path": _encoded((key,)), "value": value})
-    return plan_changes(home, runtime, changes, version=version)
+            set_value((key,), value)
+    return changes

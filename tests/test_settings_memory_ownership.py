@@ -150,8 +150,12 @@ class SettingsMemoryOwnershipTests(unittest.TestCase):
             "catalog_revision": settings.CATALOG_REVISION,
             "settings": {"hooks": {"PreToolUse": [self.user_hook()]}},
         }
-        with self.assertRaisesRegex(core.HomeError, "managed memory hook"):
-            settings.plan_import(home, "claude", profile)
+        imported = settings.plan_import(home, "claude", profile)
+        self.assertEqual(imported["after"]["hooks"]["PreToolUse"], [self.user_hook()])
+        self.assertEqual(
+            imported["after"]["hooks"]["UserPromptSubmit"],
+            imported["before"]["hooks"]["UserPromptSubmit"],
+        )
         self.assertEqual(
             self.snapshot(home, ".claude/settings.json", "soulsteads.json"), before
         )

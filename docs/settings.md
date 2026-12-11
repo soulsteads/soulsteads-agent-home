@@ -191,10 +191,14 @@ portable. Import previews by default and reuses the normal validation and apply
 path. Redaction placeholders are not configuration values and are refused.
 Profiles are runtime-specific; there is no claim of automatic translation from
 one harness's settings or permission semantics into another's.
-MCP imports update individual portable server entries and preserve destination
-Hindsight wiring and unrelated servers. Other imported object values replace
-the corresponding property; review their preview rather than assuming a deep
-merge of every native object.
+MCP imports update individual portable server entries, including OpenCode v2
+entries under `mcp.servers`, and preserve unrelated destination servers. Exports
+omit generated Claude memory hooks and the generated Codex hooks flag; imports
+preserve destination-managed Claude groups and update Codex feature entries
+individually. Other imported object values replace the corresponding property
+when their value differs. Review the preview rather than assuming a deep merge.
+Change shared-owned settings with `soulsteads config --shared-json`, not through
+the native settings editor.
 
 ## Separate projects
 

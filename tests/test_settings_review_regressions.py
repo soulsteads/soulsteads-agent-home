@@ -324,6 +324,46 @@ class SettingsReviewRegressions(unittest.TestCase):
         self.assertIn(b'"share": "manual"', changed)
         self.assertFalse((home / "opencode.json").exists())
 
+    def test_opencode_json_bom_plan_apply_preserves_bom_bytes(self):
+        home = self.home("bom-settings", "opencode")
+        path = home / "opencode.json"
+        original = b'\xef\xbb\xbf{\n  "model": "test/model"\n}\n'
+        path.write_bytes(original)
+        plan = settings.plan_changes(
+            home, "opencode", [{"op": "set", "path": "/share", "value": "manual"}]
+        )
+        self.assertEqual(path.read_bytes(), original)
+        settings.apply_plan(home, json.loads(json.dumps(plan)))
+        changed = path.read_bytes()
+        self.assertTrue(changed.startswith(b"\xef\xbb\xbf"))
+        self.assertIn(b'"share": "manual"', changed)
+        self.assertEqual(json.loads(changed.decode("utf-8-sig"))["model"], "test/model")
+
+    def test_matching_opencode_import_is_byte_for_byte_noop(self):
+        source = self.home("matching-source", "opencode")
+        destination = self.home("matching-destination", "opencode")
+        target = destination / "opencode.json"
+        target.rename(destination / "opencode.jsonc")
+        path = destination / "opencode.jsonc"
+        self.apply(destination, "opencode", "/model", "opencode/test")
+        self.apply(destination, "opencode", "/compaction/auto", False)
+        path.write_text(
+            path.read_text().replace(
+                '"auto": false', '// retain local note\n    "auto": false'
+            )
+        )
+        self.apply(source, "opencode", "/model", "opencode/test")
+        self.apply(source, "opencode", "/compaction/auto", False)
+        profile = settings.export_profile(source, "opencode")
+        before = path.read_bytes()
+        plan = settings.plan_import(destination, "opencode", profile)
+        self.assertFalse(plan["would_change"])
+        self.assertEqual(plan["targets"], [])
+        self.assertEqual(plan["before"], plan["after"])
+        result = settings.apply_plan(destination, json.loads(json.dumps(plan)))
+        self.assertEqual(result["changed"], [])
+        self.assertEqual(path.read_bytes(), before)
+
     def test_jsonc_native_refresh_refuses_without_publishing_conflicting_json(self):
         home = self.jsonc_home("jsonc-refresh")
         before = {
