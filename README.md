@@ -67,7 +67,13 @@ It does not install your runtime or change its global configuration.
 
 ### Try a disposable home in one command
 
-From this checkout, run `bash scripts/quickstart.sh`. The script verifies the
+Run this in Bash; no checkout is needed:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/scripts/quickstart.sh | bash
+```
+
+The script verifies the
 product's pinned release wheel and installs it in a private temporary virtual
 environment. It then creates and verifies an example home without starting a
 harness. Python 3.11+, Git, `curl`, `uv`, and a GitHub connection are required.

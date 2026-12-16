@@ -5,6 +5,9 @@ umask 077
 die() { printf '%s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null || die "Required command not found: $1"; }
 
+# Keep setup inside a complete function definition so a truncated stream
+# does not start installing before Bash has parsed the full script.
+main() {
 mode=release
 case "${1-}" in
   "") [[ $# == 0 ]] || die 'See --help.' ;;
@@ -69,3 +72,6 @@ fi
 printf 'Verified home: %s\n' "$work/helper"
 printf 'Verify again: %q verify %q\n' "$cli" "$work/helper"
 printf 'Quickstart completed in %s seconds (elapsed).\n' "$SECONDS"
+}
+
+main "$@"

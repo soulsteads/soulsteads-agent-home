@@ -25,19 +25,23 @@ jobs:
           enable-cache: false
       - name: Time the standalone Bash quickstart
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        env:
+          QUICKSTART_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          QUICKSTART_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           export TMPDIR="$(mktemp -d "${RUNNER_TEMP%/}/quickstart-ci.XXXXXXXX")"
           started=$SECONDS
           bash -n scripts/quickstart.sh
-          bash scripts/quickstart.sh
+          curl -fsSL --proto '=https' --proto-redir '=https' \
+            "https://raw.githubusercontent.com/$QUICKSTART_REPO/$QUICKSTART_REF/scripts/quickstart.sh" | bash
           elapsed=$((SECONDS - started))
           printf 'Release download to verified demo: %s seconds\n' "$elapsed"
           test "$elapsed" -lt 300
           demos=("$TMPDIR"/soulsteads-agent-home.*)
           test "${#demos[@]}" -eq 1
           test -f "${demos[0]}/helper/AGENTS.md"
-          PATH="${demos[0]}/venv/bin:$PATH" bash scripts/quickstart.sh --installed
+          cat scripts/quickstart.sh | PATH="${demos[0]}/venv/bin:$PATH" bash -s -- --installed
           demos=("$TMPDIR"/soulsteads-agent-home.*)
           test "${#demos[@]}" -eq 2
       - run: python -m pip install ".[hermes,settings]"
