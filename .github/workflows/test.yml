@@ -31,6 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           export TMPDIR="$(mktemp -d "${RUNNER_TEMP%/}/quickstart-ci.XXXXXXXX")"
+          export XDG_DATA_HOME="$TMPDIR/data" XDG_BIN_HOME="$TMPDIR/bin"
           started=$SECONDS
           bash -n scripts/quickstart.sh
           curl -fsSL --proto '=https' --proto-redir '=https' \
@@ -41,7 +42,15 @@ jobs:
           demos=("$TMPDIR"/soulsteads-agent-home.*)
           test "${#demos[@]}" -eq 1
           test -f "${demos[0]}/helper/AGENTS.md"
-          cat scripts/quickstart.sh | PATH="${demos[0]}/venv/bin:$PATH" bash -s -- --installed
+          test -L "$XDG_BIN_HOME/soulsteads"
+          "$XDG_BIN_HOME/soulsteads" verify "${demos[0]}/helper"
+          before=$(readlink "$XDG_BIN_HOME/soulsteads")
+          if cat scripts/quickstart.sh | bash; then
+            echo "Expected refusal to replace installed launcher" >&2
+            exit 1
+          fi
+          test "$(readlink "$XDG_BIN_HOME/soulsteads")" = "$before"
+          cat scripts/quickstart.sh | PATH="$XDG_BIN_HOME:$PATH" bash -s -- --installed
           demos=("$TMPDIR"/soulsteads-agent-home.*)
           test "${#demos[@]}" -eq 2
       - run: python -m pip install ".[hermes,settings]"

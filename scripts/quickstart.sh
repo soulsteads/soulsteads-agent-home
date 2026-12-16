@@ -22,8 +22,10 @@ Default: download and verify the pinned release wheel; needs Python 3.11+,
 Git, curl, uv, and network access to GitHub. --installed uses a soulsteads
 command on PATH without downloading or installing anything.
 
-The demo and its private virtual environment are kept in a fresh temporary
-directory. Existing agent homes and global packages are not changed.
+The example lives in a fresh temporary directory. The default installs a
+persistent per-user CLI under XDG_DATA_HOME (or ~/.local/share) and adds a
+no-clobber launcher to XDG_BIN_HOME (or ~/.local/bin). Existing homes and
+system packages are not changed.
 HELP
     exit 0 ;;
   *) die 'See --help.' ;;
@@ -41,6 +43,11 @@ else
   python=$(command -v python3)
   "$python" -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
     die 'Python 3.11 or newer is required.'
+  data=${XDG_DATA_HOME:-"$HOME/.local/share"}/soulsteads-agent-home
+  bin=${XDG_BIN_HOME:-"$HOME/.local/bin"}
+  [[ $data == /* && $bin == /* ]] || die 'XDG_DATA_HOME and XDG_BIN_HOME must be absolute paths.'
+  launcher="$bin/soulsteads"
+  [[ ! -e $launcher && ! -L $launcher ]] || die "Launcher already exists: $launcher (use --installed or choose a separate XDG_BIN_HOME)."
 fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/soulsteads-agent-home.XXXXXXXX")
@@ -62,13 +69,33 @@ with open(sys.argv[1], "rb") as artifact:
 if actual != sys.argv[2]:
     sys.exit("Release wheel checksum mismatch; refusing to install.")
 PY
-  uv --no-config --no-python-downloads venv --python "$python" "$work/venv"
-  UV_CACHE_DIR="$work/uv-cache" uv --no-config pip install --python "$work/venv/bin/python" --no-deps "$work/$asset"
-  cli="$work/venv/bin/soulsteads"
+  mkdir -p -- "$data" "$bin"
+  install=$(mktemp -d "$data/install.XXXXXXXX")
+  install=$(cd "$install" && pwd -P)
+  uv --no-config --no-python-downloads venv --python "$python" "$install/venv"
+  UV_CACHE_DIR="$work/uv-cache" uv --no-config pip install --python "$install/venv/bin/python" --no-deps "$work/$asset"
+  cli="$install/venv/bin/soulsteads"
 fi
 
 "$cli" create helper --runtime opencode --path "$work/helper"
 "$cli" verify "$work/helper"
+if [[ $mode == release ]]; then
+  "$python" - "$cli" "$launcher" <<'PY'
+import os
+import sys
+
+try:
+    os.symlink(sys.argv[1], sys.argv[2])
+except FileExistsError:
+    sys.exit("Launcher exists; refusing to overwrite it.")
+PY
+  cli=$launcher
+  printf 'Installed CLI: %s\n' "$cli"
+  case ":$PATH:" in
+    *":$bin:"*) ;;
+    *) printf 'To use soulsteads from this shell: export PATH=%q:$PATH\n' "$bin" ;;
+  esac
+fi
 printf 'Verified home: %s\n' "$work/helper"
 printf 'Verify again: %q verify %q\n' "$cli" "$work/helper"
 printf 'Quickstart completed in %s seconds (elapsed).\n' "$SECONDS"
