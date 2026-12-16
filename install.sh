@@ -15,7 +15,7 @@ case "${1-}" in
   -h|--help)
     [[ $# == 1 ]] || die 'See --help.'
     cat <<'HELP'
-Usage: bash scripts/quickstart.sh [--installed]
+Usage: bash install.sh [--installed]
 
 Create and verify a disposable Agent Home. No harness, model, or login needed.
 Default: download and verify the pinned release wheel; needs Python 3.11+,
