@@ -70,7 +70,7 @@ It does not install your runtime or change its global configuration.
 Run this in Bash; no checkout is needed:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
+(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
 ```
 
 The script verifies the
