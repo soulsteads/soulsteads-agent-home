@@ -65,6 +65,19 @@ It does not install your runtime or change its global configuration.
 
 ## Get started
 
+### Try a disposable home in one command
+
+From this checkout, run `bash scripts/quickstart.sh`. The script verifies the
+product's pinned release wheel and installs it in a private temporary virtual
+environment. It then creates and verifies an example home without starting a
+harness. Python 3.11+, Git, `curl`, `uv`, and a GitHub connection are required.
+Use `bash scripts/quickstart.sh --installed` with an existing `soulsteads` binary
+to skip the download. The script reports the path and elapsed time, does not
+change existing homes or global packages, and prints a command to re-verify the
+example. Remove the printed demo directory when you no longer need it.
+
+### Set up Agent Home for regular use
+
 From a checkout of this repository, use [uv](https://docs.astral.sh/uv/) to install
 the CLI, then create and verify a disposable Home:
 
