@@ -1,5 +1,7 @@
 # Native harness settings
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Agent Home manages **Home-local native configuration**, not a parallel settings
 database. Codex, maintained Pi, Claude Code and OpenCode remain responsible for
 loading configuration, authentication, permissions, sessions and model behavior.

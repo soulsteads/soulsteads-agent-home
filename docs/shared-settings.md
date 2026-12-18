@@ -1,5 +1,7 @@
 # Canonical shared settings
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Home stores explicit portable intent in `soulsteads.json` as `shared_settings`.
 Use `soulsteads config ./helper --shared-json '<JSON object>'` to replace it.
 The command refreshes native files transactionally; changing the selected

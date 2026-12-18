@@ -1,5 +1,7 @@
 # Install, use and recover a standalone Home
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 This path needs Python 3.11 or newer with `venv` and `pip`, Git, and a separately
 installed and authenticated native Codex CLI on `PATH`. On distributions that
 split Python packaging, install their public Python venv/pip packages first.

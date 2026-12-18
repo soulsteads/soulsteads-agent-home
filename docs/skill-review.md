@@ -1,5 +1,7 @@
 # Review changes to a local skill
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Use drafts to keep a proposed improvement out of the active skill tree until you review it. This is a local, manual workflow; it does not install a learner, schedule a job, contact Skillstore, or grant the harness new permissions.
 
 1. Copy an existing canonical `skills/<name>/SKILL.md` into a private working file outside the tracked Home. Change only the procedure, not its frontmatter. Start with one correction you expect to use again. Keep user facts in separately authorized memory and temporary task state in a handoff.

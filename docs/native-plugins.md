@@ -1,5 +1,7 @@
 # Native Agent Home plugins
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 The opt-in `soulsteads-agent-home` package exposes one shared skill,
 `soulsteads-home-status`, in Claude Code, Codex, Pi, and OpenCode v2. Use it to
 check a named Home from a separate project. It verifies the Home's structure

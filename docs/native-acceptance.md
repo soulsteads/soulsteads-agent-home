@@ -1,5 +1,7 @@
 # Native compatibility and release limits
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Agent Home prepares native configuration. The harness owns trust, permissions,
 tools, sessions, and model execution. `verify` checks files and reports known
 compatibility limits; it does not run the harness or prove that it will load a
