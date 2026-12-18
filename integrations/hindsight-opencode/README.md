@@ -1,5 +1,7 @@
 # Optional pinned Hindsight integration for OpenCode
 
+**[Agent Home](../../README.md)**  /  [All guides](../../docs/guide.md)
+
 This directory pins the **upstream** `@vectorize-io/hindsight-coding-agents` runtime. It does not add a memory engine to Agent Home, copy a personal plugin bundle, or change Home's default behavior. Installing these files does not activate a plugin or change an agent's configuration.
 
 ## Public source and integrity

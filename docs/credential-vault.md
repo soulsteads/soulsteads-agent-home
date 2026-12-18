@@ -1,5 +1,7 @@
 # Agent credential vault
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Use the optional vault to keep provider API keys and integration credentials out
 of your Git-tracked Agent Home. Agent Home stores them in the current Linux
 user's default [Secret Service](https://specifications.freedesktop.org/secret-service/latest/)

@@ -1,5 +1,7 @@
 # Import a Hermes agent
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Import an explicitly selected local Hermes profile into a **new, private**
 Soulsteads agent home. Inspection is read-only by default. Applying an import
 creates files and local Git history; it does not run the agent, install a service,

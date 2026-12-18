@@ -1,5 +1,7 @@
 # Native harness configuration
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Agent Home prepares files. The selected harness owns the agent loop, sessions,
 tools, permissions, approvals and integrations. There is no Soulsteads prompt
 interceptor, memory daemon or required launcher. Global harness configuration and

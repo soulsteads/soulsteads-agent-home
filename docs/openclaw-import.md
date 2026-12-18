@@ -1,5 +1,7 @@
 # Import an OpenClaw workspace
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Copy portable files from one explicitly chosen local OpenClaw workspace into a **new private** Agent Home. If OpenClaw has multiple agents, identify the intended agent's workspace yourself first. Home does not read `openclaw.json`, resolve an agent ID, or follow configured paths. See [OpenClaw's workspace guide](https://docs.openclaw.ai/concepts/agent-workspace).
 
 ```sh

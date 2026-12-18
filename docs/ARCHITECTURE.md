@@ -1,5 +1,7 @@
 # Agent Home architecture
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Soulsteads Agent Home is a local CLI for creating and maintaining a portable,
 Git-backed agent definition. It prepares native configuration for OpenCode, Pi,
 Codex, and Claude Code, but it is not an agent runtime, a service, or a sandbox.

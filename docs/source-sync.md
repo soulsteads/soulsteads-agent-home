@@ -1,5 +1,7 @@
 # Sync documents and selected skills into an existing Agent Home
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 `soulsteads sync` copies selected Markdown documents and opt-in portable skills
 **one way** from a local Hermes profile or OpenClaw workspace into an existing
 Soulsteads Agent Home.

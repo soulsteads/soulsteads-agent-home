@@ -1,5 +1,7 @@
 # Optional native OpenCode v2 plugins
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 These are standalone, opt-in plugins. Agent Home neither enables them nor edits global OpenCode settings. They add no Python CLI dependency, do not restore Home's legacy automatic-memory interception, and remain separate from the Home settings/learning model.
 
 ## Choose the native runtime explicitly
