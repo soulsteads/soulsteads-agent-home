@@ -52,6 +52,26 @@ It does not install your runtime or change its global configuration.
 
 ## Get started
 
+### Try a disposable home in one command
+
+Run this in Bash; no checkout is needed:
+
+```bash
+(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
+```
+
+The script verifies the
+product's pinned release wheel and leaves an installed `soulsteads` command
+under `$XDG_BIN_HOME` or `~/.local/bin`, backed by a private virtual environment
+in your user data directory. It then creates and verifies an example home without
+starting a harness. Existing launchers are not replaced. Python 3.11+, Git, `curl`, `uv`, and a GitHub connection are required.
+Use `bash install.sh --installed` with an existing `soulsteads` binary
+to skip the download. The script reports the path and elapsed time, does not
+change existing homes or global packages, and prints a command to re-verify the
+example. Remove the printed demo directory when you no longer need it.
+
+### Set up Agent Home for regular use
+
 From a checkout of this repository, use [uv](https://docs.astral.sh/uv/) to install
 the CLI, then create and verify a disposable Home:
 
