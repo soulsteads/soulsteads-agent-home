@@ -29,7 +29,13 @@ Run this in Bash. You don’t need to clone the repo:
 (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
 ```
 
-The installer sets up the `soulsteads` command for your user and prints the path to a verified example Home. Open its `SOUL.md` to give your agent a role. When your agent tool is installed and signed in, use `soulsteads run /path/to/your/home` with the printed path.
+The installer sets up the `soulsteads` command and prints the path to a temporary example. To create a Home you’ll keep, run:
+
+```bash
+soulsteads create helper --runtime opencode
+```
+
+Edit `SOUL.md` in `~/.soulsteads/agents/helper` to give your agent a role. Once OpenCode is installed and signed in, start it with `soulsteads run helper`.
 
 <a id="create-an-agent"></a>
 [What you’ll need and other ways to install](docs/installation.md) · [Create, edit, and launch a Home](docs/home-workflow.md)
