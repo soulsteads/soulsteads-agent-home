@@ -4,6 +4,7 @@
 
 ## Create a home or bring one over
 
+- [Core Home workflow](home-workflow.md): create, edit, launch and restore a Home.
 - [Install, use and recover a standalone Home](installation.md)
 - [Native harness configuration](runtimes.md)
 - [Import a Hermes agent](hermes-import.md)
