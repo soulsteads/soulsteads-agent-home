@@ -266,6 +266,29 @@ class Snapshot:
         finally:
             os.close(fd)
 
+    def entry_present(self, path):
+        """Detect an immediate configuration entry without opening or following it."""
+        path = _absolute(path)
+        parent = path.parent
+        self.directory(parent.parent)
+        try:
+            fd, chain = _open_dir(parent)
+        except FileNotFoundError:
+            self.absent.add(parent)
+            return False
+        try:
+            record = (chain, _identity(os.fstat(fd)))
+            if self.dirs.setdefault(parent, record) != record:
+                raise ImportErrorSafe("source directory changed")
+            try:
+                os.stat(path.name, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                self.absent.add(path)
+                return False
+            return True
+        finally:
+            os.close(fd)
+
     def read(self, path):
         path = _absolute(path)
         if path in self.files:
@@ -554,6 +577,34 @@ def _profile_documents(snap, selected, workspace, filenames, disabled):
     return documents
 
 
+def _check_link_workspace(snap, source, workspace):
+    if source.is_relative_to(workspace) or workspace.is_relative_to(source):
+        raise ImportErrorSafe("link workspace must be separate from the Hermes source")
+    snap.directory(source)
+    source_chain, source_info = snap.dirs[source]
+    workspace_chain, workspace_info = snap.dirs[workspace]
+    if (
+        source_info[:2] in (entry[:2] for entry in workspace_chain)
+        or workspace_info[:2] in (entry[:2] for entry in source_chain)
+    ):
+        raise ImportErrorSafe("link workspace must be separate from the Hermes source")
+
+
+def _link_has_terminal_requirements(terminal):
+    if terminal is None:
+        return False
+    if not isinstance(terminal, dict):
+        return True
+    # Hermes names the ordinary host backend `local` and accepts `env_type`
+    # as its legacy alias. Its cwd placeholders select the launch directory.
+    defaults = {
+        "backend": (None, "local"),
+        "env_type": (None, "local"),
+        "cwd": (None, ".", "auto", "cwd"),
+    }
+    return any(value not in defaults.get(key, ()) for key, value in terminal.items())
+
+
 def _plan(
     name,
     source,
@@ -563,6 +614,7 @@ def _plan(
     workspace=None,
     platform="cli",
     include_secrets=False,
+    preview_link=False,
 ):
     from .runtimes import RUNTIMES
 
@@ -572,17 +624,26 @@ def _plan(
     selected = _profile_path(source, profile)
     if runtime not in RUNTIMES or not SLUG.fullmatch(platform or ""):
         raise ImportErrorSafe("unsupported runtime or platform name")
+    if preview_link and (runtime != "codex" or platform != "cli" or workspace is None):
+        raise ImportErrorSafe("link preview requires Codex, the cli platform, and an explicit workspace")
+    if preview_link and include_secrets:
+        raise ImportErrorSafe("link preview cannot include secrets")
     require_yaml()
     snap = Snapshot()
     snap.directory(selected)
-    config_raw = snap.read(selected / "config.yaml")
-    config = _yaml(config_raw or b"{}", allow_aliases=True)
-    disabled_context = _disabled_context_documents(config)
     workspace = _absolute(workspace) if workspace is not None else None
     if workspace:
         snap.directory(workspace)
+        if preview_link:
+            _check_link_workspace(snap, source, workspace)
+    config_raw = snap.read(selected / "config.yaml")
+    config = _yaml(config_raw or b"{}", allow_aliases=True)
+    disabled_context = _disabled_context_documents(config)
+    filenames = ("SOUL.md", "AGENTS.md", "USER.md")
+    if not preview_link:
+        filenames += ("MEMORY.md",)
     documents = _profile_documents(
-        snap, selected, workspace, ("SOUL.md", "AGENTS.md", "USER.md", "MEMORY.md"), disabled_context,
+        snap, selected, workspace, filenames, disabled_context,
     )
     private = {}
     if "AGENTS.md" in documents:
@@ -594,9 +655,15 @@ def _plan(
         if raw is not None:
             private[".env"] = raw
     unsupported = []
-    hindsight_raw = snap.read(selected / "hindsight" / "config.json")
+    hindsight_path = selected / "hindsight" / "config.json"
+    if preview_link:
+        hindsight_configured = snap.entry_present(hindsight_path)
+        hindsight_raw = None
+    else:
+        hindsight_raw = snap.read(hindsight_path)
+        hindsight_configured = hindsight_raw is not None
     memory = config.get("memory")
-    hindsight_detected = hindsight_raw is not None or (
+    hindsight_detected = hindsight_configured or (
         isinstance(memory, dict) and memory.get("provider") == "hindsight"
     )
     if hindsight_raw is not None:
@@ -612,7 +679,9 @@ def _plan(
         unsupported.append(
             "Hindsight configuration detected; native integration choice is required before automatic setup"
         )
+    pre_skill_gaps = len(unsupported)
     skills = _skills(selected, config, snap, platform, unsupported)
+    skill_gaps = len(unsupported) > pre_skill_gaps
     from .compatibility import report as compatibility_report
 
     compatibility, manual = compatibility_report(
@@ -620,6 +689,7 @@ def _plan(
         skills=skills,
         config=config,
         hindsight_detected=hindsight_detected,
+        preview_link=preview_link,
     )
     if manual:
         unsupported.append("Hermes configuration requires manual review")
@@ -639,11 +709,35 @@ def _plan(
         "activation_ready": False,
         "status": "inspected",
     }
+    if preview_link:
+        blocking = set(manual) & {"mcp", "tools", "permissions", "external-memory"}
+        if skill_gaps:
+            blocking.add("skills")
+        if _link_has_terminal_requirements(config.get("terminal")):
+            blocking.add("terminal")
+        report["status"] = "link-preview"
+        report["link"] = {
+            "workspace": "explicit-directory",
+            "identity": "selected" if "SOUL.md" in documents else "missing",
+            "instructions": "selected" if "AGENTS.md" in documents else "missing",
+            "user_profile": (
+                "disabled" if "USER.md" in disabled_context
+                else "selected" if "USER.md" in documents else "missing"
+            ),
+            "curated_memory": "disabled" if "MEMORY.md" in disabled_context else "excluded",
+            "account": "native-codex-authentication-required",
+            "model": "native-codex-selection-required",
+            "blocking_capabilities": sorted(blocking),
+        }
     snap.verify()
     return snap, selected, workspace, documents, skills, private, report
 
 
-def inspect_source(name, source, profile="default", runtime="opencode", **options):
+def inspect_source(name, source, profile=None, runtime="opencode", **options):
+    if profile is None:
+        if options.get("preview_link"):
+            raise ImportErrorSafe("link preview requires an explicit profile")
+        profile = "default"
     try:
         return _plan(name, source, profile, runtime, **options)[-1]
     except (OSError, UnicodeError):
@@ -713,6 +807,8 @@ def import_profile(
     allow_partial=False,
     **options,
 ):
+    if options.get("preview_link"):
+        raise ImportErrorSafe("link preview is only available through offline inspection")
     return _apply_import(
         name, runtime, "hermes", lambda: _plan(name, source, profile, runtime, **options),
         path=path, base=base, allow_partial=allow_partial, source_root=source,

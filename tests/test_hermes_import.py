@@ -68,6 +68,169 @@ class HermesImportTests(unittest.TestCase):
         with self.assertRaisesRegex(ImportErrorSafe, "memory.memory_enabled"):
             inspect_source("helper", self.source)
 
+    def test_link_preview_reports_requirements_without_import_or_secret_reads(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        (workspace / "AGENTS.md").write_text("Synthetic workspace instructions\n")
+        (self.source / ".env").symlink_to(self.source / "missing-secret")
+        (self.source / "MEMORY.md").symlink_to(self.source / "missing-memory")
+        (self.source / "config.yaml").write_text(
+            "model: {default: private-model}\n"
+            "mcp_servers: {private-server: {command: never-run}}\n"
+            "tools: {shell: false}\n"
+            "security: {require_sandbox: true}\n"
+            "memory: {user_profile_enabled: false}\n"
+        )
+        self.skill("fixture", "fixture-skill")
+        command = [
+            sys.executable, "-m", "soulsteads", "--agents-dir", str(self.root / "agents"),
+            "import-hermes", "helper", "--source", str(self.source), "--profile", "default",
+            "--runtime", "codex", "--workspace", str(workspace), "--preview-link",
+        ]
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertFalse((self.root / "agents").exists())
+        for private in (str(workspace), "private-model", "private-server", "Synthetic workspace instructions"):
+            self.assertNotIn(private, result.stdout)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["status"], "link-preview")
+        self.assertFalse(report["activation_ready"])
+        self.assertEqual(report["files"], ["AGENTS.md", "SOUL.md"])
+        self.assertEqual(report["skills"], ["fixture-skill"])
+        self.assertEqual(report["link"]["user_profile"], "disabled")
+        self.assertEqual(report["link"]["curated_memory"], "excluded")
+        self.assertEqual(report["link"]["blocking_capabilities"], ["mcp", "permissions", "tools"])
+
+    def test_link_preview_requires_an_explicit_profile_but_accepts_default(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        command = [
+            sys.executable, "-m", "soulsteads", "import-hermes", "helper",
+            "--source", str(self.source), "--runtime", "codex", "--workspace", str(workspace),
+        ]
+        missing = subprocess.run(command + ["--preview-link"], capture_output=True, text=True)
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("explicit --profile", missing.stderr)
+        self.assertEqual(missing.stdout, "")
+        selected = subprocess.run(command + ["--preview-link", "--profile", "default"], capture_output=True, text=True)
+        self.assertEqual(selected.returncode, 0, selected.stderr)
+        self.assertEqual(json.loads(selected.stdout)["profile"], "default")
+        ordinary = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(ordinary.returncode, 0, ordinary.stderr)
+        self.assertEqual(json.loads(ordinary.stdout)["profile"], "default")
+
+        with self.assertRaisesRegex(ImportErrorSafe, "explicit profile"):
+            inspect_source("helper", self.source, runtime="codex", workspace=workspace, preview_link=True)
+
+    def test_link_preview_reports_effective_hermes_tool_policy(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        command = [
+            sys.executable, "-m", "soulsteads", "import-hermes", "helper",
+            "--source", str(self.source), "--profile", "default", "--runtime", "codex",
+            "--workspace", str(workspace), "--preview-link",
+        ]
+        cases = (
+            ("{}", "cli", False),
+            ("platform_toolsets: {cli: null}", "cli", False),
+            ("platform_toolsets: {cli: [file]}", "cli", True),
+            ("platform_toolsets: {cli: []}", "cli", True),
+            ("platform_toolsets: {cli: '[]'}", "cli", True),
+            ("platform_toolsets: {cli: 'fixture-tool-policy'}", "cli", True),
+            ("platform_toolsets: {matrix: []}", "cli", False),
+
+            ("platform_toolsets: false", "cli", True),
+            ("agent: {disabled_toolsets: [file]}", "cli", True),
+            ("agent: {disabled_toolsets: []}", "cli", False),
+            ("toolsets: [kanban]", "cli", True),
+        )
+        for source, platform, blocked in cases:
+            with self.subTest(source=source, platform=platform):
+                config = self.source / "config.yaml"
+                config.write_text(source + "\n")
+                result = subprocess.run(command + ["--platform", platform], capture_output=True, text=True)
+                self.assertEqual(result.returncode, int(blocked), result.stderr)
+                self.assertNotIn("fixture-tool-policy", result.stdout)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["link"]["blocking_capabilities"], ["tools"] if blocked else [])
+                tools = next(item for item in report["compatibility"]["findings"] if item["id"] == "tools")
+                self.assertEqual(tools["status"], "manual_required" if blocked else "defaults")
+                self.assertEqual(config.read_text(), source + "\n")
+                ordinary = inspect_source("helper", self.source, platform=platform)
+                tools = next(item for item in ordinary["compatibility"]["findings"] if item["id"] == "tools")
+                self.assertEqual(tools["status"], "defaults")
+
+    def test_link_preview_detects_external_memory_without_opening_its_configuration(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        external = self.source / "hindsight" / "config.json"
+        external.parent.mkdir()
+        marker = "not JSON, intentionally unread by preview"
+        external.write_text(marker)
+        with patch.object(hermes_import.os, "open", wraps=os.open) as opened:
+            report = inspect_source("helper", self.source, "default", runtime="codex", workspace=workspace, preview_link=True)
+        self.assertFalse(any(call.args[0] == "config.json" for call in opened.call_args_list))
+        self.assertEqual(report["hindsight"]["status"], "configuration-detected")
+        self.assertEqual(report["link"]["blocking_capabilities"], ["external-memory"])
+        self.assertNotIn("hindsight/config.json", report["private_files"])
+        self.assertEqual(external.read_text(), marker)
+        with self.assertRaisesRegex(ImportErrorSafe, "invalid Hindsight JSON"):
+            inspect_source("helper", self.source)
+
+    def test_link_preview_requires_a_disjoint_existing_codex_workspace(self):
+        (nested := self.source / "workspace").mkdir()
+        workspace = self.root / "separate-workspace"
+        workspace.mkdir()
+        (alias := self.root / "alias").symlink_to(workspace, target_is_directory=True)
+        for unsafe in (self.source, self.root, nested):
+            with self.subTest(workspace=unsafe):
+                with self.assertRaisesRegex(ImportErrorSafe, "workspace must be separate"):
+                    inspect_source("helper", self.source, "default", runtime="codex", workspace=unsafe, preview_link=True)
+        for unsafe in (alias, workspace / "missing"):
+            with self.subTest(workspace=unsafe):
+                with self.assertRaisesRegex(ImportErrorSafe, "cannot safely inspect"):
+                    inspect_source("helper", self.source, "default", runtime="codex", workspace=unsafe, preview_link=True)
+        with self.assertRaisesRegex(ImportErrorSafe, "explicit workspace"):
+            inspect_source("helper", self.source, "default", runtime="codex", preview_link=True)
+        with self.assertRaisesRegex(ImportErrorSafe, "requires Codex"):
+            inspect_source("helper", self.source, "default", runtime="pi", workspace=workspace, preview_link=True)
+        self.assertEqual(
+            inspect_source("helper", self.source, "default", runtime="codex", workspace=workspace, preview_link=True)
+            ["link"]["blocking_capabilities"],
+            [],
+        )
+
+    def test_link_preview_rejects_custom_terminal_requirements(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        command = [
+            sys.executable, "-m", "soulsteads", "import-hermes", "helper",
+            "--source", str(self.source), "--profile", "default", "--runtime", "codex",
+            "--workspace", str(workspace), "--preview-link",
+        ]
+        config = self.source / "config.yaml"
+        for setting, blocked in (
+            ("{}", False),
+            ("{backend: local, cwd: auto}", False),
+            ("{backend: docker}", True),
+            ("{env_type: ssh}", True),
+            ("{backend: local, cwd: /private-boundary}", True),
+            ("{backend: local, home_mode: profile}", True),
+            ("false", True),
+        ):
+            with self.subTest(setting=setting):
+                source = f"terminal: {setting}\n"
+                config.write_text(source)
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(result.returncode, int(blocked), result.stderr)
+                self.assertNotIn("/private-boundary", result.stdout)
+                self.assertEqual(config.read_text(), source)
+                self.assertEqual(
+                    json.loads(result.stdout)["link"]["blocking_capabilities"],
+                    ["terminal"] if blocked else [],
+                )
+
     def test_hindsight_configuration_is_detected_without_disclosing_details(self):
         directory = self.source / "hindsight"
         directory.mkdir(mode=0o700)

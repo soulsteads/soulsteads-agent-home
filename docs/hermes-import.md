@@ -65,6 +65,30 @@ workspace. It does not execute Hermes, plugins, skill scripts, or instructions
 found in those files. It does not copy a workspace, Vault, session database,
 conversation history, or scheduler state recursively.
 
+### Preview a profile for Codex linkage
+
+Use `--preview-link` with an explicit `--profile` and `--workspace` to inspect a
+profile for use in Codex. Pass `--profile default` to select the default profile.
+The workspace and the Hermes source must be separate directories. The
+preview names the selected documents and skills, shows whether Hermes disabled
+the user profile or curated memory, and identifies the Codex account and model
+choices required before launch. Curated memory is excluded from this preview.
+
+```sh
+soulsteads import-hermes helper --preview-link --runtime codex \
+  --source "$HOME/.hermes" --profile helper --workspace "$HOME/projects/example"
+```
+
+The command returns the JSON preview with exit status 1 if source tools, MCP,
+permissions, external memory, skill discovery, or custom terminal settings
+require support that the preview cannot verify. A nonlocal terminal backend
+or an explicit terminal working directory requires manual review. An explicit
+Hermes CLI toolset, including an empty selection, also requires manual review;
+Codex tool permissions are not inferred from it. The preview
+runs offline and creates no Home or binding. It detects a Hindsight configuration
+entry without reading its contents. Use the same command again to
+inspect current source files after an edit.
+
 ### Compatibility findings
 
 Inspection and import reports include an additive `compatibility` object with

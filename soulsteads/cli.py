@@ -71,7 +71,7 @@ def parser():
     importer.add_argument(
         "--source", type=Path, required=True, help="Parent Hermes home"
     )
-    importer.add_argument("--profile", default="default")
+    importer.add_argument("--profile", help="Hermes profile (defaults to default except for --preview-link)")
     importer.add_argument("--runtime", required=True, choices=RUNTIMES)
     importer.add_argument("--path", type=Path)
     importer.add_argument(
@@ -90,10 +90,15 @@ def parser():
         action="store_true",
         help="Acknowledge reported manual migration work",
     )
-    importer.add_argument(
+    import_mode = importer.add_mutually_exclusive_group()
+    import_mode.add_argument(
         "--apply",
         action="store_true",
         help="Create a new home; default is inspection only",
+    )
+    import_mode.add_argument(
+        "--preview-link", action="store_true",
+        help="Check an explicit workspace and Hermes profile for a future Codex link",
     )
     claw = commands.add_parser(
         "import-openclaw", help="Inspect or import an explicit OpenClaw workspace"
@@ -676,6 +681,11 @@ def main(argv=None):
         if args.command == "import-hermes":
             from .hermes_import import import_profile, inspect_source
 
+            if args.preview_link and args.profile is None:
+                raise core.HomeError("link preview requires an explicit --profile")
+            if args.preview_link and (args.path or args.include_secrets or args.allow_partial):
+                raise core.HomeError("link preview cannot use import destination, secret, or partial import options")
+            profile = args.profile if args.profile is not None else "default"
             options = {
                 "workspace": args.workspace,
                 "platform": args.platform,
@@ -685,7 +695,7 @@ def main(argv=None):
                 report = import_profile(
                     args.name,
                     args.source,
-                    args.profile,
+                    profile,
                     args.runtime,
                     path=args.path,
                     base=args.agents_dir,
@@ -694,9 +704,12 @@ def main(argv=None):
                 )
             else:
                 report = inspect_source(
-                    args.name, args.source, args.profile, args.runtime, **options
+                    args.name, args.source, profile, args.runtime,
+                    preview_link=args.preview_link, **options,
                 )
             print(json.dumps(report, indent=2))
+            if args.preview_link and report["link"]["blocking_capabilities"]:
+                return 1
         elif args.command == "import-openclaw":
             from .openclaw_import import import_workspace, inspect_workspace
 
