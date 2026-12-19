@@ -15,6 +15,16 @@ checkout is needed. The `settings` extra below supplies public `tomlkit` for
 Codex TOML edits. Ordinary Home commands have no Python runtime dependencies;
 Hermes import separately requires the `hermes` extra.
 
+## One-command install
+
+Run this in Bash on a machine with Python 3.11+, Git, `curl`, and `uv`:
+
+```bash
+(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
+```
+
+The script downloads the pinned release wheel from GitHub, verifies its SHA-256, and installs it in a private per-user environment. It puts the `soulsteads` launcher under `~/.local/bin` (or `XDG_BIN_HOME`), without replacing an existing launcher. It creates a verified example in a temporary directory and prints its location. It does not log into a model, launch an agent, or start a service. Use `bash install.sh --installed` with a downloaded script and an existing CLI to skip the installation. Remove the example directory when you no longer need it.
+
 ## Install an exact artifact
 
 Obtain the reviewed source archive or wheel and its SHA-256 from your distributor.
@@ -43,6 +53,27 @@ Building requires access to public build dependencies (`setuptools>=68`); instal
 For a supplied wheel, omit extraction/build and install the exact wheel path with
 `[settings]` instead. A wheel installation does not require Git history or the
 source directory. Git is still needed to create and version Homes.
+
+## Debian package
+
+For Debian 13 or later, build a binary package from a clean checkout with
+`uv` and `dpkg-deb` available. This does not install the package or activate a
+service:
+
+```sh
+scripts/build-deb.sh --out-dir ./dist/debian
+```
+
+The command builds the wheel from source, installs its payload under
+`/usr/lib/python3/dist-packages` in `soulsteads-agent-home`, generates the
+`/usr/bin/soulsteads` entry point, and smoke-tests an extracted package from an
+isolated `HOME` and `PYTHONPATH`. The package depends on Python 3.11+ and Git;
+its Hermes, settings, and Linux vault extras are Debian `Recommends`.
+
+The Debian version is derived from the built wheel's release version. It
+preserves prerelease and epoch ordering; Python local version labels (such as
+`+local`) are not supported for Debian builds. Epochs appear as `%3a` in artifact
+filenames and `:` in package metadata.
 
 ## First useful work
 
