@@ -267,6 +267,29 @@ class Snapshot:
         finally:
             os.close(fd)
 
+    def entry_present(self, path):
+        """Detect an immediate configuration entry without opening or following it."""
+        path = _absolute(path)
+        parent = path.parent
+        self.directory(parent.parent)
+        try:
+            fd, chain = _open_dir(parent)
+        except FileNotFoundError:
+            self.absent.add(parent)
+            return False
+        try:
+            record = (chain, _identity(os.fstat(fd)))
+            if self.dirs.setdefault(parent, record) != record:
+                raise ImportErrorSafe("source directory changed")
+            try:
+                os.stat(path.name, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                self.absent.add(path)
+                return False
+            return True
+        finally:
+            os.close(fd)
+
     def read(self, path):
         path = _absolute(path)
         if path in self.files:
@@ -647,9 +670,15 @@ def _plan(
         if raw is not None:
             private[".env"] = raw
     unsupported = []
-    hindsight_raw = snap.read(selected / "hindsight" / "config.json")
+    hindsight_path = selected / "hindsight" / "config.json"
+    if preview_link:
+        hindsight_configured = snap.entry_present(hindsight_path)
+        hindsight_raw = None
+    else:
+        hindsight_raw = snap.read(hindsight_path)
+        hindsight_configured = hindsight_raw is not None
     memory = config.get("memory")
-    hindsight_detected = hindsight_raw is not None or (
+    hindsight_detected = hindsight_configured or (
         isinstance(memory, dict) and memory.get("provider") == "hindsight"
     )
     if hindsight_raw is not None:
@@ -675,6 +704,7 @@ def _plan(
         skills=skills,
         config=config,
         hindsight_detected=hindsight_detected,
+        preview_link=preview_link,
     )
     if manual:
         unsupported.append("Hermes configuration requires manual review")
@@ -729,7 +759,13 @@ def _plan(
     return snap, selected, workspace, documents, skills, private, report
 
 
-def inspect_source(name, source, profile="default", runtime="opencode", **options):
+def inspect_source(name, source, profile=None, runtime="opencode", **options):
+    if options.get("preview_link") and options.get("link_memory"):
+        raise ImportErrorSafe("link preview cannot include curated memory")
+    if profile is None:
+        if options.get("preview_link"):
+            raise ImportErrorSafe("link preview requires an explicit profile")
+        profile = "default"
     try:
         return _plan(name, source, profile, runtime, **options)[-1]
     except (OSError, UnicodeError):
@@ -1067,6 +1103,10 @@ def _apply_import(
             destination.write_bytes(raw)
             destination.chmod(0o600)
         report.update(status="imported")
+        if kind == "hermes":
+            from .compatibility import mark_copied
+
+            mark_copied(report["compatibility"]["readiness"])
         private_receipt = {
             **report,
             "source_path": str(selected),

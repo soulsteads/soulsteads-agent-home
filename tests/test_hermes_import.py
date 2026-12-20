@@ -65,6 +65,13 @@ class HermesImportTests(unittest.TestCase):
         self.assertEqual(set(report["next_steps"]), {"review", "reconnect", "retest", "reverse"})
         self.assertEqual(report["omitted_native_references"], ["config.yaml", "hindsight/config.json"])
         self.assertEqual(report["private_files"], [])
+        compatibility = report["compatibility"]
+        self.assertEqual(compatibility["schema_version"], 1)
+        self.assertNotIn("link", report)
+        readiness = compatibility["readiness"]
+        planned = {entry["id"] for entry in readiness["transfers"] if entry["state"] == "planned"}
+        self.assertIn("identity-instructions", planned)
+        self.assertEqual({check["status"] for check in readiness["runtime_checks"]}, {"not_run"})
         plan_id = report["plan_id"]
         for changed_command, error in (
             ([*command[:-1], str(target.with_name("other")), "--allow-partial"], "plan does not match"),
@@ -82,7 +89,12 @@ class HermesImportTests(unittest.TestCase):
             [*command, "--allow-partial", "--apply-reviewed", plan_id],
             capture_output=True, text=True, check=True,
         )
-        self.assertEqual(json.loads(applied.stdout)["plan_id"], plan_id)
+        applied_report = json.loads(applied.stdout)
+        self.assertEqual(applied_report["plan_id"], plan_id)
+        applied_readiness = applied_report["compatibility"]["readiness"]
+        copied = {entry["id"] for entry in applied_readiness["transfers"] if entry["state"] == "copied"}
+        self.assertEqual(copied, planned)
+        self.assertEqual(applied_readiness["runtime_checks"], readiness["runtime_checks"])
         self.assertEqual(core._git(target, "show", "HEAD:SOUL.md").stdout, "# Synthetic identity\n")
         self.assertIn("# Portable operating instructions", core._git(target, "show", "HEAD:AGENTS.md").stdout)
         self.assertEqual([path.name for path in (target / ".runtime/hermes").iterdir()], ["IMPORT-RECEIPT.json"])
@@ -267,7 +279,7 @@ class HermesImportTests(unittest.TestCase):
         self.skill("fixture", "fixture-skill")
         command = [
             sys.executable, "-m", "soulsteads", "--agents-dir", str(self.root / "agents"),
-            "import-hermes", "helper", "--source", str(self.source),
+            "import-hermes", "helper", "--source", str(self.source), "--profile", "default",
             "--runtime", "codex", "--workspace", str(workspace), "--preview-link",
         ]
         result = subprocess.run(command, capture_output=True, text=True)
@@ -278,12 +290,95 @@ class HermesImportTests(unittest.TestCase):
             self.assertNotIn(private, result.stdout)
         report = json.loads(result.stdout)
         self.assertEqual(report["status"], "link-preview")
+        self.assertEqual(set(report["compatibility"]), {"schema_version", "findings"})
+        self.assertEqual(report["compatibility"]["schema_version"], 1)
         self.assertFalse(report["activation_ready"])
         self.assertEqual(report["files"], ["AGENTS.md", "SOUL.md"])
         self.assertEqual(report["skills"], ["fixture-skill"])
         self.assertEqual(report["link"]["user_profile"], "disabled")
         self.assertEqual(report["link"]["curated_memory"], "excluded")
         self.assertEqual(report["link"]["blocking_capabilities"], ["mcp", "permissions", "tools"])
+        with self.assertRaisesRegex(ImportErrorSafe, "cannot include curated memory"):
+            inspect_source(
+                "helper", self.source, "default", runtime="codex", workspace=workspace,
+                preview_link=True, link_memory=True,
+            )
+
+    def test_link_preview_requires_an_explicit_profile_but_accepts_default(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        command = [
+            sys.executable, "-m", "soulsteads", "import-hermes", "helper",
+            "--source", str(self.source), "--runtime", "codex", "--workspace", str(workspace),
+        ]
+        missing = subprocess.run(command + ["--preview-link"], capture_output=True, text=True)
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("explicit --profile", missing.stderr)
+        self.assertEqual(missing.stdout, "")
+        selected = subprocess.run(command + ["--preview-link", "--profile", "default"], capture_output=True, text=True)
+        self.assertEqual(selected.returncode, 0, selected.stderr)
+        self.assertEqual(json.loads(selected.stdout)["profile"], "default")
+        ordinary = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(ordinary.returncode, 0, ordinary.stderr)
+        self.assertEqual(json.loads(ordinary.stdout)["profile"], "default")
+
+        with self.assertRaisesRegex(ImportErrorSafe, "explicit profile"):
+            inspect_source("helper", self.source, runtime="codex", workspace=workspace, preview_link=True)
+
+    def test_link_preview_reports_effective_hermes_tool_policy(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        command = [
+            sys.executable, "-m", "soulsteads", "import-hermes", "helper",
+            "--source", str(self.source), "--profile", "default", "--runtime", "codex",
+            "--workspace", str(workspace), "--preview-link",
+        ]
+        cases = (
+            ("{}", "cli", False),
+            ("platform_toolsets: {cli: null}", "cli", False),
+            ("platform_toolsets: {cli: [file]}", "cli", True),
+            ("platform_toolsets: {cli: []}", "cli", True),
+            ("platform_toolsets: {cli: '[]'}", "cli", True),
+            ("platform_toolsets: {cli: 'fixture-tool-policy'}", "cli", True),
+            ("platform_toolsets: {matrix: []}", "cli", False),
+
+            ("platform_toolsets: false", "cli", True),
+            ("agent: {disabled_toolsets: [file]}", "cli", True),
+            ("agent: {disabled_toolsets: []}", "cli", False),
+            ("toolsets: [kanban]", "cli", True),
+        )
+        for source, platform, blocked in cases:
+            with self.subTest(source=source, platform=platform):
+                config = self.source / "config.yaml"
+                config.write_text(source + "\n")
+                result = subprocess.run(command + ["--platform", platform], capture_output=True, text=True)
+                self.assertEqual(result.returncode, int(blocked), result.stderr)
+                self.assertNotIn("fixture-tool-policy", result.stdout)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["link"]["blocking_capabilities"], ["tools"] if blocked else [])
+                tools = next(item for item in report["compatibility"]["findings"] if item["id"] == "tools")
+                self.assertEqual(tools["status"], "manual_required" if blocked else "defaults")
+                self.assertEqual(config.read_text(), source + "\n")
+                ordinary = inspect_source("helper", self.source, platform=platform)
+                tools = next(item for item in ordinary["compatibility"]["findings"] if item["id"] == "tools")
+                self.assertEqual(tools["status"], "defaults")
+
+    def test_link_preview_detects_external_memory_without_opening_its_configuration(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        external = self.source / "hindsight" / "config.json"
+        external.parent.mkdir()
+        marker = "not JSON, intentionally unread by preview"
+        external.write_text(marker)
+        with patch.object(hermes_import.os, "open", wraps=os.open) as opened:
+            report = inspect_source("helper", self.source, "default", runtime="codex", workspace=workspace, preview_link=True)
+        self.assertFalse(any(call.args[0] == "config.json" for call in opened.call_args_list))
+        self.assertEqual(report["hindsight"]["status"], "configuration-detected")
+        self.assertEqual(report["link"]["blocking_capabilities"], ["external-memory"])
+        self.assertNotIn("hindsight/config.json", report["private_files"])
+        self.assertEqual(external.read_text(), marker)
+        with self.assertRaisesRegex(ImportErrorSafe, "invalid Hindsight JSON"):
+            inspect_source("helper", self.source)
 
     def test_link_preview_requires_a_disjoint_existing_codex_workspace(self):
         (nested := self.source / "workspace").mkdir()
@@ -293,17 +388,17 @@ class HermesImportTests(unittest.TestCase):
         for unsafe in (self.source, self.root, nested):
             with self.subTest(workspace=unsafe):
                 with self.assertRaisesRegex(ImportErrorSafe, "workspace must be separate"):
-                    inspect_source("helper", self.source, runtime="codex", workspace=unsafe, preview_link=True)
+                    inspect_source("helper", self.source, "default", runtime="codex", workspace=unsafe, preview_link=True)
         for unsafe in (alias, workspace / "missing"):
             with self.subTest(workspace=unsafe):
                 with self.assertRaisesRegex(ImportErrorSafe, "cannot safely inspect"):
-                    inspect_source("helper", self.source, runtime="codex", workspace=unsafe, preview_link=True)
+                    inspect_source("helper", self.source, "default", runtime="codex", workspace=unsafe, preview_link=True)
         with self.assertRaisesRegex(ImportErrorSafe, "explicit workspace"):
-            inspect_source("helper", self.source, runtime="codex", preview_link=True)
+            inspect_source("helper", self.source, "default", runtime="codex", preview_link=True)
         with self.assertRaisesRegex(ImportErrorSafe, "requires Codex"):
-            inspect_source("helper", self.source, runtime="pi", workspace=workspace, preview_link=True)
+            inspect_source("helper", self.source, "default", runtime="pi", workspace=workspace, preview_link=True)
         self.assertEqual(
-            inspect_source("helper", self.source, runtime="codex", workspace=workspace, preview_link=True)
+            inspect_source("helper", self.source, "default", runtime="codex", workspace=workspace, preview_link=True)
             ["link"]["blocking_capabilities"],
             [],
         )
@@ -313,7 +408,7 @@ class HermesImportTests(unittest.TestCase):
         workspace.mkdir()
         command = [
             sys.executable, "-m", "soulsteads", "import-hermes", "helper",
-            "--source", str(self.source), "--runtime", "codex",
+            "--source", str(self.source), "--profile", "default", "--runtime", "codex",
             "--workspace", str(workspace), "--preview-link",
         ]
         config = self.source / "config.yaml"
@@ -450,7 +545,25 @@ class HermesImportTests(unittest.TestCase):
         applied = import_profile(
             "helper", self.source, workspace=workspace, path=self.destination
         )
+        def transfer_states(item):
+            return {
+                entry["id"]: entry["state"]
+                for entry in item["compatibility"]["readiness"]["transfers"]
+            }
+
+        self.assertEqual(
+            transfer_states(inspected)["portable-instructions"], "planned"
+        )
+        self.assertEqual(transfer_states(applied)["portable-instructions"], "copied")
+        self.assertTrue(
+            all(
+                check["status"] == "not_run"
+                for check in applied["compatibility"]["readiness"]["runtime_checks"]
+            )
+        )
         for report in (inspected, applied):
+            self.assertNotIn("link", report)
+            self.assertEqual(report["compatibility"]["schema_version"], 1)
             serialized = json.dumps(report)
             self.assertNotIn(str(self.source), serialized)
             self.assertNotIn(str(workspace), serialized)
@@ -460,6 +573,10 @@ class HermesImportTests(unittest.TestCase):
         receipt_path = self.destination / ".runtime/hermes/IMPORT-RECEIPT.json"
         receipt = json.loads(receipt_path.read_text())
         self.assertEqual(receipt["source_path"], str(self.source))
+        self.assertEqual(
+            receipt["compatibility"]["readiness"],
+            applied["compatibility"]["readiness"],
+        )
         self.assertEqual(receipt["destination_path"], str(self.destination))
         self.assertEqual(receipt["name"], "helper")
         self.assertEqual(receipt["profile"], "default")

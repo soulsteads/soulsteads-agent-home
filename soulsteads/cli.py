@@ -76,7 +76,7 @@ def parser():
     importer.add_argument(
         "--source", type=Path, required=True, help="Parent Hermes home"
     )
-    importer.add_argument("--profile", default="default")
+    importer.add_argument("--profile", help="Hermes profile (defaults to default except for --preview-link)")
     importer.add_argument("--runtime", required=True, choices=RUNTIMES)
     importer.add_argument("--path", type=Path)
     importer.add_argument(
@@ -786,8 +786,11 @@ def main(argv=None):
         if args.command == "import-hermes":
             from .hermes_import import import_profile, inspect_source, review_import
 
+            if args.preview_link and args.profile is None:
+                raise core.HomeError("link preview requires an explicit --profile")
             if args.preview_link and (args.path or args.include_secrets or args.allow_partial):
                 raise core.HomeError("link preview cannot use import destination, secret, or partial import options")
+            profile = args.profile if args.profile is not None else "default"
             options = {
                 "workspace": args.workspace,
                 "platform": args.platform,
@@ -800,7 +803,7 @@ def main(argv=None):
                 report = operation(
                     args.name,
                     args.source,
-                    args.profile,
+                    profile,
                     args.runtime,
                     path=args.path,
                     base=args.agents_dir,
@@ -809,7 +812,7 @@ def main(argv=None):
                 )
             else:
                 report = inspect_source(
-                    args.name, args.source, args.profile, args.runtime,
+                    args.name, args.source, profile, args.runtime,
                     preview_link=args.preview_link, **options,
                 )
             print(json.dumps(report, indent=2))

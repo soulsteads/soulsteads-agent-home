@@ -67,8 +67,9 @@ conversation history, or scheduler state recursively.
 
 ### Preview a profile for Codex linkage
 
-Use `--preview-link` with an explicit workspace to inspect a profile for use in
-Codex. The workspace and the Hermes source must be separate directories. The
+Use `--preview-link` with an explicit `--profile` and `--workspace` to inspect a
+profile for use in Codex. Pass `--profile default` to select the default profile.
+The workspace and the Hermes source must be separate directories. The
 preview names the selected documents and skills, shows whether Hermes disabled
 the user profile or curated memory, and identifies the Codex account and model
 choices required before launch. Curated memory is excluded from this preview.
@@ -81,8 +82,13 @@ soulsteads import-hermes helper --preview-link --runtime codex \
 The command returns the JSON preview with exit status 1 if source tools, MCP,
 permissions, external memory, skill discovery, or custom terminal settings
 require support that the preview cannot verify. A nonlocal terminal backend
-or an explicit terminal working directory requires manual review. The preview
-runs offline and creates no Home or binding. Use the same command again to
+or an explicit terminal working directory requires manual review. An explicit
+Hermes CLI toolset, including an empty selection, also requires manual review;
+Codex tool permissions are not inferred from it. The preview
+runs offline and creates no Home or binding. Its compatibility report contains the
+versioned findings. Migration transfer and runtime readiness appear in ordinary
+inspection and import reports. Link preview detects a Hindsight configuration
+entry without reading its contents. Use the same command again to
 inspect current source files after an edit.
 
 The preview includes two opaque digests. `source_identity` distinguishes the
@@ -263,6 +269,29 @@ profile/skill lists remain potentially sensitive: reports are not public fixture
 OAuth credentials whether or not those states exist. They describe boundaries;
 they do not mean the importer inspected those stores. No new connection,
 permission, scheduled job, or external memory behavior is enabled.
+
+### Actionable readiness
+
+The additive `compatibility.readiness` object keeps the existing compatibility
+`schema_version` and `findings` shape intact. Its fixed-ID `transfers` distinguish
+`planned`, `copied`, `missing_manual_setup`, `manual_setup`, `not_selected`,
+`not_configured`, and `not_transferred`. A preview reports selected portable files
+as `planned`; an applied import changes those entries to `copied` only after it
+writes them. `copied` means file transfer only, not that the target runtime loaded
+the file.
+
+`runtime_status_values` lists `not_run`, `passed`, and `failed`. Import and preview
+always leave each exact `runtime_checks` entry at `not_run`. The importer has no
+runtime-check recorder. Static configuration, permissions, local connectivity,
+or mocked tests cannot turn a runtime check into `passed`; record a result only
+after witnessing the named check in the target runtime, with details kept in a
+private review record rather than the public report.
+
+Configured fallback models are manual setup, not proof of provisioning or correct
+provider/model identity. Chat ownership and routing, required tool/MCP availability,
+permissions, and external-memory scope also remain manual. The public readiness
+report uses fixed identifiers and action text; it does not include arbitrary
+configuration keys, values, endpoints, tokens, internal paths, or document contents.
 
 ### Workspace instructions
 

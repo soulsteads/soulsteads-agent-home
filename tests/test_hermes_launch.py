@@ -1,5 +1,6 @@
 """Hermes private launch reviews cannot silently change effective inputs."""
 
+import errno
 import json
 import os
 import stat
@@ -15,6 +16,7 @@ from unittest.mock import patch
 from soulsteads.core import HomeError
 from soulsteads import hermes_launch
 from soulsteads.hermes_launch import launch, review
+from soulsteads.publication import PublicationError
 
 
 class HermesLaunchReviewTests(unittest.TestCase):
@@ -93,6 +95,23 @@ class HermesLaunchReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(HomeError, "competing"):
             self.review()
 
+    def test_unsupported_launch_checks_the_prompt_boundary_without_reading_task_content(self):
+        plan = self.review()
+        token = plan[0]["link"]["review_id"]
+        prompt = self.output / "prompt.txt"
+        prompt.write_text("Synthetic task")
+        with (
+            patch.object(hermes_launch.sys, "platform", "darwin"),
+            patch.object(plan[1][0], "read") as read,
+        ):
+            with self.assertRaisesRegex(HomeError, "stale"):
+                launch(plan, "stale")
+            with self.assertRaisesRegex(HomeError, "prompt file must be outside"):
+                launch(plan, token, prompt_file=self.auth)
+            with self.assertRaisesRegex(HomeError, "requires Linux|launches require Linux"):
+                launch(plan, token, prompt_file=prompt)
+            read.assert_not_called()
+
     def test_untranslated_tools_permissions_and_mcp_still_block(self):
         (self.source / "config.yaml").write_text(
             "approvals: {mode: custom}\n"
@@ -101,6 +120,51 @@ class HermesLaunchReviewTests(unittest.TestCase):
         )
         report, _ = self.review()
         self.assertEqual(report["link"]["blocking_capabilities"], ["mcp", "permissions", "tools"])
+
+    def test_configured_fallback_and_chat_block_native_launch(self):
+        config = self.source / "config.yaml"
+        fallback = "fallback_model: {model: fixture-fallback}\n"
+        chat = "chat: {route: fixture-chat}\n"
+        for source, expected in (
+            (fallback, ["fallback-model"]),
+            (chat, ["chat-routing"]),
+            (fallback + chat, ["chat-routing", "fallback-model"]),
+        ):
+            with self.subTest(blockers=expected):
+                config.write_text(source)
+                plan = self.review()
+                report = plan[0]
+                self.assertEqual(report["link"]["blocking_capabilities"], expected)
+                self.assertEqual(set(report["compatibility"]), {"schema_version", "findings"})
+                findings = {
+                    item["id"]: item["status"] for item in report["compatibility"]["findings"]
+                }
+                self.assertTrue(all(findings[name] == "manual_required" for name in expected))
+                self.assertNotIn("fixture-fallback", json.dumps(report))
+                self.assertNotIn("fixture-chat", json.dumps(report))
+                with (
+                    patch.object(hermes_launch, "_codex_executable") as executable,
+                    patch.object(hermes_launch, "publish_file") as publish,
+                    patch.object(hermes_launch, "_run") as native,
+                    self.assertRaisesRegex(HomeError, "required capabilities are blocked"),
+                ):
+                    launch(plan, report["link"]["review_id"])
+                executable.assert_not_called()
+                publish.assert_not_called()
+                native.assert_not_called()
+                self.assertFalse((self.account / "config.toml").exists())
+
+    def test_default_fallback_and_chat_allow_explicit_model_and_manual_approval(self):
+        config = self.source / "config.yaml"
+        for setting in ("null", "false", "{}", "[]", "''"):
+            with self.subTest(setting=setting):
+                config.write_text(
+                    f"fallback_model: {setting}\nchat: {setting}\nfallback_models: []\n"
+                    "model: {default: fixture-original-model}\napprovals: {mode: manual}\n"
+                )
+                report, _ = self.review()
+                self.assertEqual(report["link"]["blocking_capabilities"], [])
+                self.assertEqual(report["link"]["model"], "test-model")
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "native app-server launch requires Linux")
     def test_server_review_uses_its_own_approval_and_fixed_native_stdio(self):
@@ -163,6 +227,69 @@ class HermesLaunchReviewTests(unittest.TestCase):
             (native_history / "synthetic.jsonl").write_text("{}\n")
             self.assertEqual(self.review(app_server=True)[0]["link"]["review_id"], current)
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "retained native history requires Linux")
+    def test_retained_history_admission_is_consistent_before_and_after_publication(self):
+        history = self.account / "sessions"
+        history.mkdir(mode=0o700)
+        limit = hermes_launch.hermes.MAX_ENTRIES
+        for index in range(limit - 2):
+            (history / f"fixture-{index}.jsonl").write_text("{}\n")
+        version = subprocess.CompletedProcess([], 0, f"codex-cli {hermes_launch.CODEX_VERSION}\n")
+        with (
+            patch.object(hermes_launch.shutil, "which", return_value="/usr/bin/true"),
+            patch.object(hermes_launch.subprocess, "run", return_value=version),
+            patch.object(hermes_launch, "_run", return_value=0) as native,
+        ):
+            first = self.review(app_server=True)
+            token = first[0]["link"]["review_id"]
+            self.assertEqual(launch(first, token), 0)
+            (history / "new-fixture.jsonl").write_text("{}\n")
+            second = self.review(app_server=True)
+            self.assertEqual(second[0]["link"]["review_id"], token)
+            self.assertEqual(launch(second, token), 0)
+            self.assertEqual(native.call_count, 2)
+        self.assertEqual(len(list(history.iterdir())), limit - 1)
+        self.assertFalse((self.account / "config.toml").exists())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "native launch requires Linux")
+    def test_post_publication_cleanup_removes_only_the_generated_config(self):
+        config = self.account / "config.toml"
+        account_stat = self.account.stat()
+        original_fsync = os.fsync
+        version = subprocess.CompletedProcess([], 0, f"codex-cli {hermes_launch.CODEX_VERSION}\n")
+        for replace_config in (False, True):
+            with self.subTest(replace_config=replace_config):
+                plan = self.review()
+                triggered = False
+
+                def fail_after_publication(fd):
+                    nonlocal triggered
+                    if not triggered and os.path.samestat(os.fstat(fd), account_stat) and config.exists():
+                        triggered = True
+                        if replace_config:
+                            config.rename(config.with_suffix(".previous"))
+                            config.touch(mode=0o600)
+                            config.write_text("# synthetic replacement\n")
+                        raise OSError(errno.EIO, "synthetic post-publication failure")
+                    return original_fsync(fd)
+
+                with (
+                    patch.object(hermes_launch.shutil, "which", return_value="/usr/bin/true"),
+                    patch.object(hermes_launch.subprocess, "run", return_value=version),
+                    patch.object(hermes_launch, "_run") as native,
+                    patch.object(os, "fsync", side_effect=fail_after_publication),
+                ):
+                    expected = hermes_launch.LaunchCleanupError if replace_config else PublicationError
+                    with self.assertRaises(expected):
+                        launch(plan, plan[0]["link"]["review_id"])
+                    native.assert_not_called()
+                self.assertTrue(triggered)
+                if replace_config:
+                    self.assertEqual(config.read_text(), "# synthetic replacement\n")
+                else:
+                    self.assertFalse(config.exists())
+                    self.review()
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "native launch requires Linux")
     def test_projection_cleanup_refuses_a_replaced_path(self):
         projection = self.output / "projection"
@@ -194,7 +321,7 @@ class HermesLaunchReviewTests(unittest.TestCase):
         while True:
             try:
                 state = process.read_text().rsplit(")", 1)[1].split()[0]
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):
                 break
             if state == "Z":
                 break
@@ -246,6 +373,50 @@ class HermesLaunchReviewTests(unittest.TestCase):
                     self.assertEqual(launch(plan, findings["review_id"]), 0)
                     native.assert_called_once()
                 self.assertFalse((self.account / "config.toml").exists())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "native launch requires Linux")
+    def test_nested_denials_keep_review_bindings_and_omit_redundant_native_mounts(self):
+        nested_source = self.source / "other-profile"
+        nested_account = self.account / "native-history"
+        separate = self.source.with_name("separate")
+        nested_separate = separate / "nested-explicit-denial"
+        for directory in (nested_source, nested_account, separate, nested_separate):
+            directory.mkdir(mode=0o700)
+        covered = {nested_source, nested_account, nested_separate}
+        plan = self.review(deny_read=(*sorted(covered), separate))
+        review = plan[0]["link"]
+        reported = {self.source, self.account, Path("/proc"), separate} | covered
+        self.assertEqual(set(review["filesystem"]["deny_read"]), set(map(str, reported)))
+        self.assertNotEqual(
+            review["review_id"], self.review(deny_read=(separate,))[0]["link"]["review_id"]
+        )
+
+        def check_config(argv, *, cwd, env, stdin):
+            config = tomllib.loads((self.account / "config.toml").read_text())
+            filesystem = config["permissions"]["soulsteads-linked"]["filesystem"]
+            denied = {path for path, access in filesystem.items() if access == "deny"}
+            self.assertEqual(denied, set(map(str, reported - covered)))
+            return 0
+
+        version = subprocess.CompletedProcess([], 0, f"codex-cli {hermes_launch.CODEX_VERSION}\n")
+        with (
+            patch.object(hermes_launch.shutil, "which", return_value="/usr/bin/true"),
+            patch.object(hermes_launch.subprocess, "run", return_value=version),
+            patch.object(hermes_launch, "_run", side_effect=check_config) as native,
+        ):
+            self.assertEqual(launch(plan, review["review_id"]), 0)
+            native.assert_called_once()
+        self.assertFalse((self.account / "config.toml").exists())
+
+    def test_nested_system_denials_are_rejected_before_sealing_review(self):
+        system = self.output
+        nested = system / "nested"
+        with (
+            patch.object(hermes_launch, "SYSTEM_DIRECTORIES", (system,)),
+            self.assertRaisesRegex(HomeError, "nested denied paths under a protected system directory"),
+        ):
+            self.review(deny_read=(system, nested))
+        self.assertFalse((self.account / "config.toml").exists())
 
     def test_scope_requires_a_separate_low_only_directory(self):
         for options in (
@@ -340,6 +511,49 @@ class HermesLaunchReviewTests(unittest.TestCase):
         set_policy("--config=../output/replaceable-helper.py")
         with self.assertRaisesRegex(HomeError, "overlaps an approved MCP"):
             self.review(restriction="low", additional_write_root=self.output, **options)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "native launch requires Linux")
+    def test_launch_renders_equivalent_mcp_table_dotted_and_inline_policies(self):
+        (self.source / "config.yaml").write_text("mcp_servers: {fixture: {command: fixture}}\n")
+        policy = self.output.with_name("policy") / "mcp.toml"
+        policy.parent.mkdir()
+        policies = (
+            '[mcp_servers.fixture]\ncommand = "/usr/bin/true"\n'
+            'enabled_tools = ["check"]\nargs = ["two words"]\n'
+            '[mcp_servers.fixture.env]\nFIXTURE_PATH = "/tmp/fixture"\n'
+            '[mcp_servers.fixture.tools.check]\napproval_mode = "approve"\n',
+            'mcp_servers.fixture.command = "/usr/bin/true"\n'
+            'mcp_servers.fixture.enabled_tools = ["check"]\n'
+            'mcp_servers.fixture.args = ["two words"]\n'
+            'mcp_servers.fixture.env.FIXTURE_PATH = "/tmp/fixture"\n'
+            'mcp_servers.fixture.tools.check.approval_mode = "approve"\n',
+            'mcp_servers = {fixture = {command = "/usr/bin/true", '
+            'enabled_tools = ["check"], args = ["two words"], env = {FIXTURE_PATH = "/tmp/fixture"}, '
+            'tools = {check = {approval_mode = "approve"}}}}\n',
+        )
+        version = subprocess.CompletedProcess([], 0, f"codex-cli {hermes_launch.CODEX_VERSION}\n")
+        for index, policy_text in enumerate(policies):
+            with self.subTest(form=index):
+                policy.write_text(policy_text)
+                expected = tomllib.loads(policy_text)["mcp_servers"]
+                plan = self.review(mcp_config=policy)
+                self.assertEqual(plan[0]["link"]["blocking_capabilities"], [])
+
+                def check_config(argv, *, cwd, env, stdin):
+                    generated = tomllib.loads((self.account / "config.toml").read_text())
+                    self.assertEqual(generated["mcp_servers"], expected)
+                    filesystem = generated["permissions"]["soulsteads-linked"]["filesystem"]
+                    self.assertNotIn("mcp_servers", filesystem)
+                    return 0
+
+                with (
+                    patch.object(hermes_launch.shutil, "which", return_value="/usr/bin/true"),
+                    patch.object(hermes_launch.subprocess, "run", return_value=version),
+                    patch.object(hermes_launch, "_run", side_effect=check_config) as native,
+                ):
+                    self.assertEqual(launch(plan, plan[0]["link"]["review_id"]), 0)
+                    native.assert_called_once()
+                self.assertFalse((self.account / "config.toml").exists())
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "native launch requires Linux")
     def test_native_projection_keeps_reviewed_resource_modes(self):

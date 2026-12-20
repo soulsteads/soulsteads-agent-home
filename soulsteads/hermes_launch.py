@@ -43,6 +43,9 @@ RESTRICTION_PROFILES = {
     "low": "soulsteads-linked-low",
 }
 UNSAFE_SCOPE_CHARACTERS = re.compile(r"[\x00-\x1f\x7f\ud800-\udfff*?\[\]{}\\]")
+SYSTEM_DIRECTORIES = tuple(map(Path, (
+    "/boot", "/dev", "/etc", "/proc", "/run", "/sys", "/usr", "/bin", "/lib", "/lib64",
+)))
 
 
 def _quote(value):
@@ -74,7 +77,7 @@ def _overlaps_write_root(root, resources):
     return False
 
 
-def _check_inventory(root, mount, label, *, file_mounts=()):
+def _check_inventory(root, mount, label, *, file_mounts=(), max_entries=None):
     def refuse(error):
         raise error
 
@@ -91,7 +94,7 @@ def _check_inventory(root, mount, label, *, file_mounts=()):
             raise HomeError(f"{label} contains too many nested directories")
         for name in (*directories, *files):
             count += 1
-            if count > hermes.MAX_ENTRIES:
+            if max_entries is not None and count > max_entries:
                 raise HomeError(f"{label} contains too many entries")
             info = os.stat(name, dir_fd=fd, follow_symlinks=False)
             plain = stat.S_ISDIR(info.st_mode) or (stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
@@ -125,8 +128,7 @@ def _approve_write_root(raw, snap, protected, ambient):
         Path(value) for name in ("SOULSTEADS_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME")
         if (value := os.environ.get(name)) and Path(value).is_absolute()
     )
-    system = tuple(map(Path, ("/boot", "/dev", "/etc", "/proc", "/run", "/sys", "/usr", "/bin", "/lib", "/lib64")))
-    if _overlaps_write_root(root, (*private, *system)):
+    if _overlaps_write_root(root, (*private, *SYSTEM_DIRECTORIES)):
         raise HomeError("additional write directory overlaps protected runtime or user state")
     if any(_overlap(snap, root, path) for path in protected):
         raise HomeError("additional write directory overlaps a workspace, source, account, denied path, or MCP policy")
@@ -139,8 +141,12 @@ def _approve_write_root(raw, snap, protected, ambient):
         _, other_device, other_physical = _mounted_path(path, mounts)
         if device == other_device and _paths_overlap(physical, other_physical):
             raise HomeError("additional write directory aliases a workspace, source, account, denied path, or MCP policy")
-    _check_inventory(root, mount, "additional write directory")
+    _check_write_inventory(root, mount)
     return root, mount
+
+
+def _check_write_inventory(root, mount):
+    _check_inventory(root, mount, "additional write directory", max_entries=hermes.MAX_ENTRIES)
 
 
 def _check_server_account(root):
@@ -202,6 +208,17 @@ def _require_absent(snap, path, message):
     raise HomeError(message)
 
 
+def _native_denial_mounts(denied):
+    """Avoid mounting inside a denied parent; retain separate lexical aliases."""
+    mounts = set()
+    for path in denied:
+        if denied.isdisjoint(path.parents):
+            mounts.add(path)
+        elif any(path.is_relative_to(system) for system in SYSTEM_DIRECTORIES):
+            raise HomeError("cannot verify nested denied paths under a protected system directory")
+    return mounts
+
+
 def _mcp_policy(raw, source_names, source, workspace, codex_home, *, write_root=None):
     """Accept only explicit, one-to-one, locally approved stdio MCP definitions."""
     if raw is None or len(raw) > MAX_POLICY:
@@ -261,7 +278,7 @@ def _mcp_policy(raw, source_names, source, workspace, codex_home, *, write_root=
             "native MCP policy must name the source servers, absolute trusted stdio "
             "executables, and only explicitly approved enabled tools"
         ) from None
-    return raw.decode()
+    return servers
 
 
 class SelectionInspectionError(HomeError):
@@ -334,7 +351,9 @@ def review(
         conflicts = [
             codex_home / name for name in ("config.toml", "AGENTS.md", "AGENTS.override.md", "hooks.json")
         ]
-        conflicts.extend((Path("/etc/codex"), Path("/etc/opt/codex")))
+        # macOS exposes its system configuration directory through /etc.
+        system_config = Path("/private/etc" if sys.platform == "darwin" else "/etc")
+        conflicts.extend((system_config / "codex", system_config / "opt/codex"))
         for path in conflicts:
             _require_absent(snap, path, "existing Codex configuration overlaps the private launch")
         for name in ("skills", "plugins"):
@@ -382,21 +401,26 @@ def review(
                         "fallback_models", "toolsets", "disabled_toolsets")
         ):
             blockers.add("runtime-settings")
-        if any(item["id"] == "unknown-configuration" for item in report["compatibility"]["findings"]):
+        manual_findings = {
+            item["id"] for item in report["compatibility"]["findings"]
+            if item["status"] == "manual_required"
+        }
+        blockers.update(manual_findings & {"fallback-model", "chat-routing"})
+        if "unknown-configuration" in manual_findings:
             # An empty fallback list is routine in the Hermes source.
             known = {"agent", "approvals", "checkpoints", "compression", "curator",
                      "delegation", "display", "fallback_models", "mcp_servers",
                      "memory", "model", "security", "skills", "stt", "terminal", "tools", "tts"}
             if any(value and key not in known for key, value in config.items()):
                 blockers.add("unknown-configuration")
-        denied = {source, codex_home, Path("/proc")}
+        reviewed_denials = [hermes._absolute(item) for item in deny_read]
+        denied = {source, codex_home, Path("/proc"), *reviewed_denials}
+        native_denials = _native_denial_mounts(denied)
         protected = {source, workspace, codex_home}
-        for item in deny_read:
-            path = hermes._absolute(item)
+        for path in reviewed_denials:
             snap.directory(path)
             if _overlap(snap, path, workspace):
                 raise HomeError("denied path must be separate from the project")
-            denied.add(path)
             protected.add(path)
         mcp_outside_high_scope = mcp_config is not None and restriction == "high"
         if mcp_config and not mcp_outside_high_scope:
@@ -411,7 +435,7 @@ def review(
             write_root, write_mount = _approve_write_root(
                 additional_write_root, snap, protected, ambient,
             )
-        mcp = ""
+        mcp = {}
         if mcp_outside_high_scope:
             blockers.add("mcp")
         elif mcp_config:
@@ -502,7 +526,7 @@ def review(
         report["link"]["codex_executable"] = str(server_executable[0])
     return report, (
         snap, workspace, codex_home, auth_info, context, skills, mcp, denied, proxy,
-        restriction, write_root, write_mount, server_executable,
+        restriction, write_root, write_mount, server_executable, native_denials,
     )
 
 
@@ -555,7 +579,27 @@ def _config(workspace, private_home, executable, model, context, mcp, denied, re
     if write_root is not None:
         lines.append(f'{_quote(write_root)} = "write"')
     lines.extend(f'{_quote(path)} = "deny"' for path in sorted(denied))
-    return "\n".join(lines) + "\n" + mcp
+    for name, server in sorted(mcp.items()):
+        table = f"mcp_servers.{_quote(name)}"
+        lines.append(f"[{table}]")
+        lines.append(f"command = {_quote(server['command'])}")
+        lines.append("enabled_tools = [" + ", ".join(map(_quote, server["enabled_tools"])) + "]")
+        if "args" in server:
+            lines.append("args = [" + ", ".join(map(_quote, server["args"])) + "]")
+        if "env" in server:
+            lines.append(f"[{table}.env]")
+            lines.extend(f"{_quote(key)} = {_quote(value)}" for key, value in sorted(server["env"].items()))
+        for tool, policy in sorted(server["tools"].items()):
+            lines.append(f"[{table}.tools.{_quote(tool)}]")
+            lines.append(f"approval_mode = {_quote(policy['approval_mode'])}")
+    config = "\n".join(lines) + "\n"
+    try:
+        rendered_mcp = tomllib.loads(config).get("mcp_servers", {})
+    except tomllib.TOMLDecodeError:
+        raise HomeError("could not render the reviewed Codex configuration") from None
+    if rendered_mcp != mcp:
+        raise HomeError("generated Codex MCP configuration differs from the reviewed policy")
+    return config
 
 
 class TerminalTermination(BaseException):
@@ -680,10 +724,6 @@ def _outside(path, chain, protected, snap):
 
 def launch(plan, token, *, prompt_file=None, task=None, json_events=False):
     """Launch approved resources without exposing any source text on the command line."""
-    if not sys.platform.startswith("linux"):
-        raise HomeError("private linked launches require Linux native permissions")
-    import fcntl
-
     report, lease = plan
     findings = report["link"]
     if token != findings["review_id"]:
@@ -692,7 +732,7 @@ def launch(plan, token, *, prompt_file=None, task=None, json_events=False):
         raise HomeError("required capabilities are blocked; review the launch before retrying")
     (
         snap, workspace, codex_home, auth_info, context, skills, mcp, denied, proxy,
-        restriction, write_root, write_mount, server_executable,
+        restriction, write_root, write_mount, server_executable, native_denials,
     ) = lease
     app_server = server_executable is not None
     if app_server and (prompt_file is not None or task is not None or json_events):
@@ -700,12 +740,18 @@ def launch(plan, token, *, prompt_file=None, task=None, json_events=False):
     if task is not None and (prompt_file is not None or len(task) > MAX_CONTEXT):
         raise HomeError("launch requires one task input of at most 1 MiB")
     prompt = task
+    path = None
     if prompt_file is not None:
         path = hermes._absolute(prompt_file)
         parent_fd, parent_chain = hermes._open_dir(path.parent)
         os.close(parent_fd)
         if not _outside(path, parent_chain, denied, snap):
             raise HomeError("prompt file must be outside denied sources and the native account")
+    if not sys.platform.startswith("linux"):
+        raise HomeError("private linked launches require Linux native permissions")
+    import fcntl
+
+    if path is not None:
         prompt = snap.read(path)
         if prompt is None or len(prompt) > MAX_CONTEXT:
             raise HomeError("prompt file is missing or exceeds 1 MiB")
@@ -759,15 +805,17 @@ def launch(plan, token, *, prompt_file=None, task=None, json_events=False):
                 PWD=str(workspace),
             )
             config = _config(
-                workspace, private_home, executable, findings["model"], context, mcp, denied,
+                workspace, private_home, executable, findings["model"], context, mcp, native_denials,
                 restriction, write_root,
             )
             snap.verify()
             with _defer_interrupts():
-                staged = publish_file(fd, "config.toml", config)
-                resources.callback(_remove_config, fd, staged)
+                publish_file(
+                    fd, "config.toml", config,
+                    on_published=lambda staged: resources.callback(_remove_config, fd, staged),
+                )
             if write_root is not None:
-                _check_inventory(write_root, write_mount, "additional write directory")
+                _check_write_inventory(write_root, write_mount)
             # Verify the project and source again after the short publication window.
             snap.absent.remove(codex_home / "config.toml")
             snap.dirs.pop(codex_home)
