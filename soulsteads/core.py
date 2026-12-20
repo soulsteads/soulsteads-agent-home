@@ -211,6 +211,20 @@ def _secret_path(path: Path) -> bool:
     )
 
 
+def _nonportable_skill_entry(name: str) -> bool:
+    """Recognize runtime and credential names before reading a skill entry."""
+    lower = name.lower()
+    return (
+        _secret_path(Path(lower))
+        or lower in {
+            ".cache", "cache", "caches", ".runtime", ".logs", "logs", ".sessions", "sessions",
+            ".transcripts", "transcripts", "transcript.json", "transcript.jsonl", "state.db",
+            "session.db", "sessions.db", "credential_pool.json", "oauth.json",
+        }
+        or lower.endswith((".log", ".log.gz"))
+    )
+
+
 def _allowed_path(path: str) -> bool:
     candidate = _safe_relative(path)
     if _secret_path(candidate):

@@ -36,10 +36,12 @@ def _skill_trees(roots, snapshot):
                         count += 1
                         if count > MAX_ENTRIES:
                             raise ImportErrorSafe("skill inventory exceeds import limit")
+                        if core._nonportable_skill_entry(entry.name):
+                            continue
                         item = directory / entry.name
                         relative = item.relative_to(root)
-                        if entry.name.startswith(".") or "\\" in entry.name or core._secret_path(relative):
-                            raise ImportErrorSafe("selected skill contains hidden or credential paths")
+                        if entry.name.startswith(".") or "\\" in entry.name:
+                            raise ImportErrorSafe("selected skill contains unsupported hidden or unsafe paths")
                         info = entry.stat(follow_symlinks=False)
                         if stat.S_ISDIR(info.st_mode):
                             pending.append(item)

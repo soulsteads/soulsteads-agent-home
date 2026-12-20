@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from soulsteads import core, hermes_import
-from soulsteads.hermes_import import ImportErrorSafe, import_profile, inspect_source
+from soulsteads.hermes_import import ImportErrorSafe, import_profile, inspect_source, review_import
 
 
 class HermesImportTests(unittest.TestCase):
@@ -35,6 +35,189 @@ class HermesImportTests(unittest.TestCase):
         applied = import_profile("helper", self.source, path=self.destination)
         self.assertEqual(applied["status"], "imported")
         self.assertEqual(verify_home(self.destination)["status"], "passed")
+
+    @unittest.skipUnless(
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
+    )
+    def test_cli_review_binds_destination_and_choices_before_creating_a_home(self):
+        target = self.root / "new-parent" / "reviewed-home"
+        source_bytes = b"model:\n  api_key: SYNTHETIC_PRIVATE_REFERENCE\n"
+        (self.source / "config.yaml").write_bytes(source_bytes)
+        (self.source / ".env").write_text("SYNTHETIC_ENV_REFERENCE=retained-by-source\n")
+        (self.source / "AGENTS.md").write_text("# Portable operating instructions\n")
+        (self.source / "hindsight").mkdir()
+        (self.source / "hindsight/config.json").write_text('{"api_key":"SYNTHETIC_EXTERNAL_MEMORY_REFERENCE"}')
+        command = [
+            sys.executable, "-m", "soulsteads", "import-hermes", "helper",
+            "--source", str(self.source), "--runtime", "codex", "--path", str(target),
+        ]
+        inspection = subprocess.run(command, capture_output=True, text=True, check=True)
+        self.assertNotIn(str(target), inspection.stdout)
+        self.assertNotIn("plan_id", json.loads(inspection.stdout))
+        review = subprocess.run(
+            [*command, "--allow-partial", "--review"], capture_output=True, text=True, check=True,
+        )
+        self.assertNotIn("SYNTHETIC_PRIVATE_REFERENCE", review.stdout)
+        self.assertNotIn("SYNTHETIC_EXTERNAL_MEMORY_REFERENCE", review.stdout)
+        report = json.loads(review.stdout)
+        self.assertEqual(report["destination"], str(target))
+        self.assertFalse(report["activation_ready"])
+        self.assertEqual(set(report["next_steps"]), {"review", "reconnect", "retest", "reverse"})
+        self.assertEqual(report["omitted_native_references"], ["config.yaml", "hindsight/config.json"])
+        self.assertEqual(report["private_files"], [])
+        plan_id = report["plan_id"]
+        for changed_command, error in (
+            ([*command[:-1], str(target.with_name("other")), "--allow-partial"], "plan does not match"),
+            ([*command, "--allow-partial", "--include-secrets"], "requires omitting --include-secrets"),
+            (command, "manual configuration required"),
+        ):
+            with self.subTest(command=changed_command):
+                failed = subprocess.run(
+                    [*changed_command, "--apply-reviewed", plan_id], capture_output=True, text=True,
+                )
+                self.assertEqual(failed.returncode, 1)
+                self.assertIn(error, failed.stderr)
+                self.assertFalse(target.parent.exists())
+        applied = subprocess.run(
+            [*command, "--allow-partial", "--apply-reviewed", plan_id],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(json.loads(applied.stdout)["plan_id"], plan_id)
+        self.assertEqual(core._git(target, "show", "HEAD:SOUL.md").stdout, "# Synthetic identity\n")
+        self.assertIn("# Portable operating instructions", core._git(target, "show", "HEAD:AGENTS.md").stdout)
+        self.assertEqual([path.name for path in (target / ".runtime/hermes").iterdir()], ["IMPORT-RECEIPT.json"])
+        self.assertEqual((self.source / "config.yaml").read_bytes(), source_bytes)
+        self.assertEqual(core._git(target, "status", "--porcelain").stdout, "")
+
+    def test_reviewed_hermes_import_refuses_changed_or_missing_selected_assets(self):
+        reference = self.skill("release", "release-skill") / "rule.md"
+        reference.write_text("Approved synthetic rule\n")
+        target = self.root / "empty-parent" / "reviewed-home"
+        review = review_import("helper", self.source, path=target)
+        self.assertIn("release-skill/rule.md", review["skill_files"])
+        for value in ("Changed synthetic rule\n", None):
+            with self.subTest(value=value):
+                if value is None:
+                    reference.unlink()
+                else:
+                    reference.write_text(value)
+                with self.assertRaisesRegex(ImportErrorSafe, "plan does not match"):
+                    import_profile("helper", self.source, path=target, reviewed_plan=review["plan_id"])
+                self.assertFalse(target.parent.exists())
+        self.assertEqual(list(self.root.iterdir()), [self.source])
+
+    def test_reviewed_hermes_import_refuses_replaced_destination_parent(self):
+        parent = self.root / "new-parent"
+        parent.mkdir()
+        target = parent / "reviewed-home"
+        review = review_import("helper", self.source, path=target)
+        parent.rename(self.root / "old-parent")
+        parent.mkdir()
+        (parent / "keep").write_text("Unrelated state\n")
+        with self.assertRaisesRegex(ImportErrorSafe, "plan does not match"):
+            import_profile("helper", self.source, path=target, reviewed_plan=review["plan_id"])
+        self.assertEqual(list(parent.iterdir()), [parent / "keep"])
+
+    def test_reviewed_apply_rechecks_destination_after_approval_before_mkdir(self):
+        parent = self.root / "safe-parent"
+        parent.mkdir()
+        destination = parent / "new-subdirectory" / "home"
+        protected = self.source / "untouched"
+        protected.mkdir()
+        before = dict((path.name, path.read_bytes()) for path in self.source.iterdir() if path.is_file())
+        plan = review_import("helper", self.source, path=destination)
+        inspect_parent = hermes_import._inspect_import_parent
+
+        def replace_after_admission(target, protected_roots):
+            placement = inspect_parent(target, protected_roots)
+            parent.rename(self.root / "original-parent")
+            parent.symlink_to(protected, target_is_directory=True)
+            return placement
+
+        with patch.object(hermes_import, "_inspect_import_parent", side_effect=replace_after_admission):
+            with self.assertRaises(ImportErrorSafe):
+                import_profile("helper", self.source, path=destination, reviewed_plan=plan["plan_id"])
+        self.assertEqual(list(protected.iterdir()), [])
+        self.assertEqual(list((self.root / "original-parent").iterdir()), [])
+        self.assertEqual(dict((path.name, path.read_bytes()) for path in self.source.iterdir() if path.is_file()), before)
+
+    @unittest.skipUnless(
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
+    )
+    def test_both_import_modes_exclude_runtime_skill_paths_before_staging(self):
+        from soulsteads import native_config
+
+        skill = self.skill("release", "release-skill")
+        assets = {
+            "references/rule.md": b"Approved fixture rule\n",
+            "references/sample-data.jsonl": b'{"name":"portable test content"}\n',
+            "assets/build.sh": b"#!/bin/sh\nexit 0\n",
+        }
+        for relative, contents in assets.items():
+            path = skill / relative
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(contents)
+        (skill / "assets/build.sh").chmod(0o700)
+        discarded = (
+            ".cache/SKILL.md", "references/deep/.runtime/run-state.json",
+            "assets/sessions/example.jsonl", "references/logs/private.log",
+            "assets/deep/private.log", "references/transcript.jsonl", "assets/auth.json",
+            "references/deep/credential_pool.json", "assets/deep/state.db",
+        )
+        for relative in discarded:
+            path = skill / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"SYNTHETIC_NONPORTABLE_SKILL_MARKER\n")
+        (skill / "references/.env").symlink_to(self.root / "does-not-exist")
+        expected = {"SKILL.md", *assets}
+        sync = native_config.sync
+
+        def check_staging(home):
+            copied = home / "skills/release-skill"
+            self.assertEqual({str(path.relative_to(copied)) for path in copied.rglob("*") if path.is_file()}, expected)
+            self.assertFalse((copied / "references/.env").is_symlink())
+            sync(home)
+
+        for reviewed in (False, True):
+            with self.subTest(reviewed=reviewed):
+                target = self.root / f"home-{reviewed}"
+                reviewed_plan = None
+                if reviewed:
+                    report = review_import("helper", self.source, path=target)
+                    self.assertEqual(set(report["skill_files"]), {f"release-skill/{path}" for path in expected})
+                    reviewed_plan = report["plan_id"]
+                with patch.object(native_config, "sync", side_effect=check_staging):
+                    import_profile("helper", self.source, path=target, reviewed_plan=reviewed_plan)
+                for relative, contents in assets.items():
+                    self.assertEqual((target / "skills/release-skill" / relative).read_bytes(), contents)
+                self.assertEqual((target / "skills/release-skill/assets/build.sh").stat().st_mode & 0o777, 0o700)
+                git_objects = core._git(target, "cat-file", "--batch", "--batch-all-objects", text=False).stdout
+                self.assertNotIn(b"SYNTHETIC_NONPORTABLE_SKILL_MARKER", git_objects)
+                self.assertEqual(core._git(target, "status", "--porcelain").stdout, "")
+        for relative in discarded:
+            self.assertEqual((skill / relative).read_bytes(), b"SYNTHETIC_NONPORTABLE_SKILL_MARKER\n")
+
+    @unittest.skipUnless(
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
+    )
+    def test_reviewed_hermes_import_discards_staging_after_in_flight_change(self):
+        from soulsteads import native_config
+
+        review = review_import("helper", self.source, path=self.destination)
+        sync = native_config.sync
+
+        def change_source_after_staging(home):
+            sync(home)
+            self.assertEqual((home / "SOUL.md").read_text(), "# Synthetic identity\n")
+            self.assertFalse((home / ".runtime/hermes/config.yaml").exists())
+            (self.source / "SOUL.md").write_text("Changed by the source owner\n")
+
+        with patch.object(native_config, "sync", side_effect=change_source_after_staging):
+            with self.assertRaisesRegex(ImportErrorSafe, "source file changed during import"):
+                import_profile(
+                    "helper", self.source, path=self.destination, reviewed_plan=review["plan_id"],
+                )
+        self.assertEqual(list(self.root.iterdir()), [self.source])
 
     @unittest.skipUnless(
         sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
@@ -67,6 +250,93 @@ class HermesImportTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ImportErrorSafe, "memory.memory_enabled"):
             inspect_source("helper", self.source)
+
+    def test_link_preview_reports_requirements_without_import_or_secret_reads(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        (workspace / "AGENTS.md").write_text("Synthetic workspace instructions\n")
+        (self.source / ".env").symlink_to(self.source / "missing-secret")
+        (self.source / "MEMORY.md").symlink_to(self.source / "missing-memory")
+        (self.source / "config.yaml").write_text(
+            "model: {default: private-model}\n"
+            "mcp_servers: {private-server: {command: never-run}}\n"
+            "tools: {shell: false}\n"
+            "security: {require_sandbox: true}\n"
+            "memory: {user_profile_enabled: false}\n"
+        )
+        self.skill("fixture", "fixture-skill")
+        command = [
+            sys.executable, "-m", "soulsteads", "--agents-dir", str(self.root / "agents"),
+            "import-hermes", "helper", "--source", str(self.source),
+            "--runtime", "codex", "--workspace", str(workspace), "--preview-link",
+        ]
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertFalse((self.root / "agents").exists())
+        for private in (str(workspace), "private-model", "private-server", "Synthetic workspace instructions"):
+            self.assertNotIn(private, result.stdout)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["status"], "link-preview")
+        self.assertFalse(report["activation_ready"])
+        self.assertEqual(report["files"], ["AGENTS.md", "SOUL.md"])
+        self.assertEqual(report["skills"], ["fixture-skill"])
+        self.assertEqual(report["link"]["user_profile"], "disabled")
+        self.assertEqual(report["link"]["curated_memory"], "excluded")
+        self.assertEqual(report["link"]["blocking_capabilities"], ["mcp", "permissions", "tools"])
+
+    def test_link_preview_requires_a_disjoint_existing_codex_workspace(self):
+        (nested := self.source / "workspace").mkdir()
+        workspace = self.root / "separate-workspace"
+        workspace.mkdir()
+        (alias := self.root / "alias").symlink_to(workspace, target_is_directory=True)
+        for unsafe in (self.source, self.root, nested):
+            with self.subTest(workspace=unsafe):
+                with self.assertRaisesRegex(ImportErrorSafe, "workspace must be separate"):
+                    inspect_source("helper", self.source, runtime="codex", workspace=unsafe, preview_link=True)
+        for unsafe in (alias, workspace / "missing"):
+            with self.subTest(workspace=unsafe):
+                with self.assertRaisesRegex(ImportErrorSafe, "cannot safely inspect"):
+                    inspect_source("helper", self.source, runtime="codex", workspace=unsafe, preview_link=True)
+        with self.assertRaisesRegex(ImportErrorSafe, "explicit workspace"):
+            inspect_source("helper", self.source, runtime="codex", preview_link=True)
+        with self.assertRaisesRegex(ImportErrorSafe, "requires Codex"):
+            inspect_source("helper", self.source, runtime="pi", workspace=workspace, preview_link=True)
+        self.assertEqual(
+            inspect_source("helper", self.source, runtime="codex", workspace=workspace, preview_link=True)
+            ["link"]["blocking_capabilities"],
+            [],
+        )
+
+    def test_link_preview_rejects_custom_terminal_requirements(self):
+        workspace = self.root / "workspace"
+        workspace.mkdir()
+        command = [
+            sys.executable, "-m", "soulsteads", "import-hermes", "helper",
+            "--source", str(self.source), "--runtime", "codex",
+            "--workspace", str(workspace), "--preview-link",
+        ]
+        config = self.source / "config.yaml"
+        for setting, blocked in (
+            ("{}", False),
+            ("{backend: local, cwd: auto}", False),
+            ("{backend: docker}", True),
+            ("{env_type: ssh}", True),
+            ("{backend: local, cwd: /private-boundary}", True),
+            ("{backend: local, home_mode: profile}", True),
+            ("false", True),
+        ):
+            with self.subTest(setting=setting):
+                source = f"terminal: {setting}\n"
+                config.write_text(source)
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(result.returncode, int(blocked), result.stderr)
+                self.assertNotIn("/private-boundary", result.stdout)
+                self.assertEqual(config.read_text(), source)
+                self.assertEqual(
+                    json.loads(result.stdout)["link"]["blocking_capabilities"],
+                    ["terminal"] if blocked else [],
+                )
 
     def test_hindsight_configuration_is_detected_without_disclosing_details(self):
         directory = self.source / "hindsight"

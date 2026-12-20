@@ -50,6 +50,26 @@ target names, document contents or connection values.
 
 ## Direct launch and refresh
 
+Use `soulsteads run-native CLIENT` with `codex`, `opencode` or `pi` to start
+the executable on your `PATH` from your current shell. You can also run the
+client's executable directly. `--project DIR` sets the client's working
+directory, and arguments after `--` go to the client in order. To find the
+client's own resume and configuration options, pass its `--help` after `--`.
+
+Agent Home starts that process in your terminal with your shell environment.
+The client selects its account, provider, model, session history, plugins,
+skills and project instructions through its usual configuration. To resume,
+select the exact session in that same native client and state location. The
+client determines what happens when a session is missing. Where a required
+account or session is unavailable, resolve it in the native client before
+continuing. An unavailable executable produces a launch error.
+
+To apply a selected agent definition, use a managed launch. `run HOME` uses an
+existing Agent Home, while `run-hermes` reviews a selected Hermes profile for
+native Codex. Both require explicit selection. See
+[separate-project launch](#separate-project-launch) and the
+[linked Hermes terminal guide](hermes-import.md#keep-one-link-active-in-your-terminal).
+
 New Homes contain native files for all four harnesses. `--runtime` selects only the
 launch default; changing it does not remove another harness's configuration.
 
@@ -105,6 +125,17 @@ or use a harness's documented reload facility. Resume/compaction behavior must b
 qualified separately; old sessions are not portable between harnesses.
 
 ## Instructions and skills
+
+The Linux Hermes selection launcher uses Codex CLI 0.179.0 with a private
+account directory, developer instructions, native skill discovery and a
+named filesystem and network permission profile. The launch modes and
+settings are version-specific. The reviewed app-server mode uses
+`codex app-server --strict-config --listen stdio://` with the native
+JSON-RPC lifecycle. See [review and run an explicit Hermes
+selection](hermes-import.md#review-and-run-an-explicit-hermes-selection-in-codex),
+the [Codex app-server protocol](https://developers.openai.com/codex/app-server/),
+the [Codex 0.179.0 configuration schema](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/config.schema.json),
+and [named permission profiles](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/config/permissions.rs).
 
 - **OpenCode:** root `opencode.json` includes `SOUL.md`, `USER.md` and `MEMORY.md`
   with its native `instructions` list; `AGENTS.md` is discovered normally.
@@ -660,6 +691,22 @@ model/provider/MCP settings and any explicitly requested supported permission
 through native CLI overrides; see [shared settings](shared-settings.md).
 
 ### Qualification and limits
+
+For separate-project OpenCode launches that rely on Home identity and memory,
+use the tested OpenCode 2.6.4. In a synthetic task, all seven main requests
+included the configured Home identity and approved memory, and the native
+client called the approved MCP tool. OpenCode 2.0.23 omitted the configured
+identity and memory from all ten main tool-bearing requests in the
+corresponding trial. It completed the task after reading the leased files
+separately. The Home dry run previews the inputs it prepares. Confirm the
+installed version and what reaches a main request. [OpenCode 2.6.4 release](https://github.com/anomalyco/opencode/releases/tag/v2.6.4)
+
+Pi 1.8.0 used the leased Home skill with its default project trust state in a
+separate-project trial. After the owner gave native approval for that project
+with `--approve`, Pi used the same-named project skill and read that skill's
+supporting file. Review the project's native resources before granting Pi
+approval, then verify which skill and supporting file Pi uses in a fresh
+session.
 
 The focused project tests exercise deterministic arguments, environment handling,
 context markers, no-shell behavior and unchanged Home/project state. Independent native request

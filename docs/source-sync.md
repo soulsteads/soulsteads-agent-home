@@ -80,7 +80,9 @@ preview's `--apply PLAN_ID`. A change to a selected skill file or its destinatio
 inventory requires a fresh preview.
 
 Sync writes portable `SKILL.md` and supporting files under `skills/NAME/`,
-preserving supporting-file bytes and whether they are executable. Matching
-files can be replaced; destination-only files and unselected skills stay
-untouched, even if a selected skill disappears from the source. Skills are
-never executed during sync. Review their instructions and scripts before use.
+preserving supporting-file bytes and whether they are executable. It skips
+recognized credential, cache, session, transcript and log paths at any depth.
+Matching portable files can be replaced. Destination-only files and unselected
+skills stay untouched, even if a selected skill disappears from the source.
+Previously present runtime files and Git history stay in place. Review them
+before sharing an older Home. Review skill instructions and scripts before use.

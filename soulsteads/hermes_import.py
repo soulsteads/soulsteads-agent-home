@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import errno
+import hashlib
 import json
 import os
 import re
@@ -14,7 +15,7 @@ import sys
 from pathlib import Path
 from typing import NoReturn
 
-from . import core
+from . import core, mounts
 
 MAX_FILE = 2 * 1024 * 1024
 MAX_TOTAL = 64 * 1024 * 1024
@@ -412,7 +413,7 @@ def _skills(selected, config, snap, platform, unsupported, *, names=None):
                 count += 1
                 if count > MAX_ENTRIES:
                     raise ImportErrorSafe("skill inventory exceeds import limit")
-                if name in excluded:
+                if name in excluded or core._nonportable_skill_entry(name):
                     continue
                 if name == "_org":
                     unsupported.append(
@@ -484,12 +485,8 @@ def _skills(selected, config, snap, platform, unsupported, *, names=None):
         if enabled.get(name) != owner:
             continue
         relative = path.relative_to(owner)
-        if any(part.startswith(".git") for part in relative.parts) or core._secret_path(
-            relative
-        ):
-            raise ImportErrorSafe(
-                "selected skill contains forbidden metadata or credential paths"
-            )
+        if any(part.startswith(".git") for part in relative.parts):
+            raise ImportErrorSafe("selected skill contains forbidden Git metadata paths")
         raw = snap.read(path)
         if relative == Path("SKILL.md"):
             from .skill_conversion import convert_skill
@@ -554,6 +551,48 @@ def _profile_documents(snap, selected, workspace, filenames, disabled):
     return documents
 
 
+def _check_link_workspace(snap, source, workspace):
+    if source.is_relative_to(workspace) or workspace.is_relative_to(source):
+        raise ImportErrorSafe("link workspace must be separate from the Hermes source")
+    snap.directory(source)
+    source_chain, source_info = snap.dirs[source]
+    workspace_chain, workspace_info = snap.dirs[workspace]
+    if (
+        source_info[:2] in (entry[:2] for entry in workspace_chain)
+        or workspace_info[:2] in (entry[:2] for entry in source_chain)
+    ):
+        raise ImportErrorSafe("link workspace must be separate from the Hermes source")
+
+
+def _link_has_terminal_requirements(terminal):
+    if terminal is None:
+        return False
+    if not isinstance(terminal, dict):
+        return True
+    # Hermes names the ordinary host backend `local` and accepts `env_type`
+    # as its legacy alias. Its cwd placeholders select the launch directory.
+    defaults = {
+        "backend": (None, "local"),
+        "env_type": (None, "local"),
+        "cwd": (None, ".", "auto", "cwd"),
+    }
+    return any(value not in defaults.get(key, ()) for key, value in terminal.items())
+
+
+def _link_fingerprint(snap, selected, workspace):
+    def encode(value):
+        return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+    identity = (str(selected), snap.dirs[selected][0])
+    selection = (
+        identity,
+        (str(workspace), snap.dirs[workspace][0]),
+        [(str(path), info) for path, (_, info) in sorted(snap.files.items())],
+        sorted(map(str, snap.absent)),
+    )
+    return encode(identity), encode(selection)
+
+
 def _plan(
     name,
     source,
@@ -563,6 +602,10 @@ def _plan(
     workspace=None,
     platform="cli",
     include_secrets=False,
+    preview_link=False,
+    link_memory=False,
+    link_workspace_fallback=True,
+    portable_only=False,
 ):
     from .runtimes import RUNTIMES
 
@@ -572,17 +615,27 @@ def _plan(
     selected = _profile_path(source, profile)
     if runtime not in RUNTIMES or not SLUG.fullmatch(platform or ""):
         raise ImportErrorSafe("unsupported runtime or platform name")
+    if preview_link and (runtime != "codex" or platform != "cli" or workspace is None):
+        raise ImportErrorSafe("link preview requires Codex, the cli platform, and an explicit workspace")
+    if preview_link and include_secrets:
+        raise ImportErrorSafe("link preview cannot include secrets")
     require_yaml()
     snap = Snapshot()
     snap.directory(selected)
-    config_raw = snap.read(selected / "config.yaml")
-    config = _yaml(config_raw or b"{}", allow_aliases=True)
-    disabled_context = _disabled_context_documents(config)
     workspace = _absolute(workspace) if workspace is not None else None
     if workspace:
         snap.directory(workspace)
+        if preview_link:
+            _check_link_workspace(snap, source, workspace)
+    config_raw = snap.read(selected / "config.yaml")
+    config = _yaml(config_raw or b"{}", allow_aliases=True)
+    disabled_context = _disabled_context_documents(config)
+    filenames = ("SOUL.md", "AGENTS.md", "USER.md")
+    if not preview_link or link_memory:
+        filenames += ("MEMORY.md",)
     documents = _profile_documents(
-        snap, selected, workspace, ("SOUL.md", "AGENTS.md", "USER.md", "MEMORY.md"), disabled_context,
+        snap, selected, workspace if link_workspace_fallback else None, filenames,
+        disabled_context,
     )
     private = {}
     if "AGENTS.md" in documents:
@@ -612,7 +665,9 @@ def _plan(
         unsupported.append(
             "Hindsight configuration detected; native integration choice is required before automatic setup"
         )
+    pre_skill_gaps = len(unsupported)
     skills = _skills(selected, config, snap, platform, unsupported)
+    skill_gaps = len(unsupported) > pre_skill_gaps
     from .compatibility import report as compatibility_report
 
     compatibility, manual = compatibility_report(
@@ -639,6 +694,37 @@ def _plan(
         "activation_ready": False,
         "status": "inspected",
     }
+    if portable_only:
+        report["omitted_native_references"] = sorted(name for name in private if name != "AGENTS.md")
+        report["private_files"] = []
+        private.clear()
+    if preview_link:
+        source_identity, selection_digest = _link_fingerprint(snap, selected, workspace)
+        blocking = set(manual) & {"mcp", "tools", "permissions", "external-memory"}
+        if skill_gaps:
+            blocking.add("skills")
+        if _link_has_terminal_requirements(config.get("terminal")):
+            blocking.add("terminal")
+        report["status"] = "link-preview"
+        report["link"] = {
+            "workspace": "explicit-directory",
+            "source_identity": source_identity,
+            "selection_digest": selection_digest,
+            "identity": "selected" if "SOUL.md" in documents else "missing",
+            "instructions": "selected" if "AGENTS.md" in documents else "missing",
+            "user_profile": (
+                "disabled" if "USER.md" in disabled_context
+                else "selected" if "USER.md" in documents else "missing"
+            ),
+            "curated_memory": (
+                "disabled" if "MEMORY.md" in disabled_context else
+                "excluded" if not link_memory else
+                "selected" if "MEMORY.md" in documents else "missing"
+            ),
+            "account": "native-codex-authentication-required",
+            "model": "native-codex-selection-required",
+            "blocking_capabilities": sorted(blocking),
+        }
     snap.verify()
     return snap, selected, workspace, documents, skills, private, report
 
@@ -652,24 +738,161 @@ def inspect_source(name, source, profile="default", runtime="opencode", **option
         ) from None
 
 
-def _mkdir_parent(path):
+def _open_destination_ancestor(path):
     missing = []
     current = path
     while not current.exists() and not current.is_symlink():
         missing.append(current)
         current = current.parent
-    fd, _ = _open_dir(current)
+    fd, chain = _open_dir(current)
+    return fd, (chain, tuple(reversed(missing)))
+
+
+def _check_destination_placement(target, ancestor, fd, chain, protected):
+    """Reject overlap through a mount alias without listing protected directories."""
+    inventory = mounts.mounts() if sys.platform == "linux" else None
+    if inventory is not None:
+        if Path(os.readlink(f"/proc/self/fd/{fd}")) != ancestor:
+            raise ImportErrorSafe("destination directory changed while checking placement")
+        _, device, physical = mounts.mounted_fd(fd, ancestor, inventory)
+        physical /= target.relative_to(ancestor)
+    ancestors = {entry[:2] for entry in chain}
+    for root in protected:
+        source_fd, _ = _open_dir(root)
+        try:
+            source_info = os.fstat(source_fd)
+            overlaps = (source_info.st_dev, source_info.st_ino) in ancestors
+            if inventory is not None:
+                if Path(os.readlink(f"/proc/self/fd/{source_fd}")) != root:
+                    raise ImportErrorSafe("source directory changed while checking placement")
+                _, source_device, source_physical = mounts.mounted_fd(source_fd, root, inventory)
+                source_locations = [(source_device, source_physical)]
+                source_locations.extend(
+                    (nested_device, nested_root)
+                    for nested_device, nested_root, point in inventory.values()
+                    if point != root and point.is_relative_to(root)
+                )
+                overlaps = overlaps or any(
+                    device == protected_device and mounts.paths_overlap(physical, protected_path)
+                    for protected_device, protected_path in source_locations
+                )
+        finally:
+            os.close(source_fd)
+        if overlaps:
+            raise ImportErrorSafe(
+                "source and destination must not overlap; choose a separate destination"
+            )
+
+
+def _inspect_import_parent(target, protected):
+    fd, parent = _open_destination_ancestor(target.parent)
     try:
-        for directory in reversed(missing):
+        chain, missing = parent
+        ancestor = missing[0].parent if missing else target.parent
+        _check_destination_placement(target, ancestor, fd, chain, protected)
+        core._check_not_nested_git(target.parent)
+        return parent
+    finally:
+        os.close(fd)
+
+
+def _mkdir_parent(target, expected_parent, protected):
+    path = target.parent
+    fd, actual = _open_destination_ancestor(path)
+    try:
+        if expected_parent != actual:
+            raise ImportErrorSafe("import destination changed; run a fresh --review")
+        chain, missing = actual
+        ancestor = missing[0].parent if missing else path
+        _check_destination_placement(target, ancestor, fd, chain, protected)
+        for directory in missing:
             os.mkdir(directory.name, mode=0o700, dir_fd=fd)
             new = os.open(
                 directory.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd
             )
             os.close(fd)
             fd = new
+        fresh, current = _open_dir(path)
+        try:
+            if current[:len(chain)] != chain or not os.path.samestat(os.fstat(fresh), os.fstat(fd)):
+                raise ImportErrorSafe("destination parent changed")
+            _check_destination_placement(target, path, fresh, current, protected)
+            return fresh, current
+        except BaseException:
+            os.close(fresh)
+            raise
     finally:
         os.close(fd)
-    return _open_dir(path)
+
+
+def _import_target(name, path, base, source, selected, workspace):
+    target = _absolute(
+        path
+        if path is not None
+        else (Path(base) if base is not None else Path.home() / ".soulsteads/agents") / name
+    )
+    protected = tuple(dict.fromkeys(root for root in (_absolute(source), selected, workspace) if root))
+    for root in protected:
+        if mounts.paths_overlap(target, root):
+            raise ImportErrorSafe("source and destination must not overlap")
+    if target.exists() or target.is_symlink():
+        raise ImportErrorSafe("destination already exists")
+    return target, protected
+
+
+def _review_import_plan(snap, report, source, workspace, target, parent, *, allow_partial):
+    chain, missing = parent
+    data = {
+        "kind": "hermes-import-v1",
+        "source": str(_absolute(source)),
+        "workspace": str(workspace) if workspace is not None else None,
+        "destination": str(target),
+        "destination_ancestor": chain,
+        "missing_parents": list(map(str, missing)),
+        "allow_partial": allow_partial,
+        "report": report,
+        "directories": [(str(path), binding) for path, (binding, _) in sorted(snap.dirs.items())],
+        "files": [
+            (str(path), identity, hashlib.sha256(raw).hexdigest())
+            for path, (raw, identity) in sorted(snap.files.items())
+        ],
+        "absent": sorted(map(str, snap.absent)),
+    }
+    plan_id = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    return plan_id
+
+
+def review_import(
+    name, source, profile="default", runtime="opencode", *, path=None, base=None,
+    allow_partial=False, include_secrets=False, workspace=None, platform="cli",
+):
+    """Inspect the exact Hermes import and its destination without creating it."""
+    if include_secrets:
+        raise ImportErrorSafe("reviewed Hermes import requires omitting --include-secrets")
+    try:
+        snap, selected, workspace, _, skills, _, report = _plan(
+            name, source, profile, runtime, workspace=workspace, platform=platform,
+            portable_only=True,
+        )
+        target, protected = _import_target(name, path, base, source, selected, workspace)
+        parent = _inspect_import_parent(target, protected)
+        plan_id = _review_import_plan(
+            snap, report, source, workspace, target, parent, allow_partial=allow_partial,
+        )
+        snap.verify()
+        return {
+            **report, "plan_id": plan_id, "destination": str(target),
+            "allow_partial": allow_partial,
+            "skill_files": sorted(map(str, skills)),
+            "next_steps": {
+                "review": "Inspect the selected documents and skill assets. Known runtime and credential paths stay at the source.",
+                "reconnect": "Select the native provider and reconnect approved authentication, MCP and memory as needed.",
+                "retest": "Run soulsteads verify on the destination, then start one fresh native task and check its result.",
+                "reverse": "Select the original Hermes link to return to it. Use soulsteads revert to restore an earlier tracked Home revision.",
+            },
+        }
+    except (OSError, UnicodeError):
+        raise ImportErrorSafe("cannot safely review Hermes import; details suppressed") from None
 
 
 def _publish(stage_fd, parent_fd, destination):
@@ -711,11 +934,22 @@ def import_profile(
     path=None,
     base=None,
     allow_partial=False,
+    include_secrets=False,
+    reviewed_plan=None,
     **options,
 ):
+    if options.get("preview_link"):
+        raise ImportErrorSafe("link preview is only available through offline inspection")
+    if reviewed_plan is not None and include_secrets:
+        raise ImportErrorSafe("reviewed Hermes import requires omitting --include-secrets")
     return _apply_import(
-        name, runtime, "hermes", lambda: _plan(name, source, profile, runtime, **options),
+        name, runtime, "hermes",
+        lambda: _plan(
+            name, source, profile, runtime, include_secrets=include_secrets,
+            portable_only=reviewed_plan is not None, **options,
+        ),
         path=path, base=base, allow_partial=allow_partial, source_root=source,
+        reviewed_plan=reviewed_plan,
     )
 
 
@@ -729,10 +963,40 @@ def _portable_document_text(filename, raw):
     return content
 
 
-def _apply_import(name, runtime, kind, plan, *, path, base, allow_partial, source_root):
+def _check_import_stage(target, stage_path, stage_fd, parent_fd, chain, protected):
+    fresh, current = _open_dir(target.parent)
+    try:
+        if chain != current or not os.path.samestat(os.fstat(fresh), os.fstat(parent_fd)):
+            raise ImportErrorSafe("destination parent changed")
+        _check_destination_placement(target, target.parent, fresh, current, protected)
+    finally:
+        os.close(fresh)
+    fresh, _ = _open_dir(stage_path)
+    try:
+        if not os.path.samestat(os.fstat(fresh), os.fstat(stage_fd)):
+            raise ImportErrorSafe("import staging directory changed")
+        if sys.platform == "linux" and (
+            mounts.mount_id(fresh) != mounts.mount_id(parent_fd)
+            or _stage_has_mounts(fresh)
+        ):
+            raise ImportErrorSafe("import staging directory contains a mount")
+    finally:
+        os.close(fresh)
+
+
+def _stage_has_mounts(stage_fd):
+    location = Path(os.readlink(f"/proc/self/fd/{stage_fd}"))
+    return any(point.is_relative_to(location) for _, _, point in mounts.mounts().values())
+
+
+def _apply_import(
+    name, runtime, kind, plan, *, path, base, allow_partial, source_root,
+    reviewed_plan=None,
+):
     """Publish a new Home from an admitted local importer plan."""
     source_label = {"hermes": "Hermes", "openclaw": "OpenClaw"}[kind]
     stage = None
+    stage_fd = None
     parent_fd = None
     published = False
     stage_identity = None
@@ -742,31 +1006,28 @@ def _apply_import(name, runtime, kind, plan, *, path, base, allow_partial, sourc
             raise ImportErrorSafe(
                 "manual configuration required; inspect first, then acknowledge with --allow-partial"
             )
-        target = _absolute(
-            path
-            if path is not None
-            else (
-                Path(base) if base is not None else Path.home() / ".soulsteads/agents"
+        target, protected = _import_target(name, path, base, source_root, selected, workspace)
+        parent = _inspect_import_parent(target, protected)
+        if reviewed_plan is not None:
+            plan_id = _review_import_plan(
+                snap, report, source_root, workspace, target, parent, allow_partial=allow_partial,
             )
-            / name
-        )
-        for root in (_absolute(source_root), selected, workspace):
-            if root and (
-                target == root or root in target.parents or target in root.parents
-            ):
-                raise ImportErrorSafe("source and destination must not overlap")
-        if target.exists() or target.is_symlink():
-            raise ImportErrorSafe("destination already exists")
-        core._check_not_nested_git(target.parent)
-        parent_fd, chain = _mkdir_parent(target.parent)
+            if plan_id != reviewed_plan:
+                raise ImportErrorSafe("import plan does not match; run a fresh --review")
+            snap.verify()
+            report["plan_id"] = plan_id
+        parent_fd, chain = _mkdir_parent(target, parent, protected)
         stage = f".{kind}-import-" + secrets.token_hex(16)
         os.mkdir(stage, mode=0o700, dir_fd=parent_fd)
         info = os.stat(stage, dir_fd=parent_fd, follow_symlinks=False)
         stage_identity = (info.st_dev, info.st_ino)
         stage_path = target.parent / stage
+        stage_fd = os.open(stage, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+        _check_import_stage(target, stage_path, stage_fd, parent_fd, chain, protected)
         home = core.create(name, runtime, path=stage_path / "home", with_skills=False)
+        _check_import_stage(target, stage_path, stage_fd, parent_fd, chain, protected)
         for filename, raw in documents.items():
-            if filename == "AGENTS.md":
+            if filename == "AGENTS.md" and reviewed_plan is None:
                 private["AGENTS.md"] = raw
             content = _portable_document_text(filename, raw)
             # Preserve source bytes exactly except for the explicitly wrapped AGENTS.md.
@@ -818,38 +1079,28 @@ def _apply_import(name, runtime, kind, plan, *, path, base, allow_partial, sourc
         receipt.chmod(0o600)
         from .native_config import sync
 
+        _check_import_stage(target, stage_path, stage_fd, parent_fd, chain, protected)
         sync(home)
+        _check_import_stage(target, stage_path, stage_fd, parent_fd, chain, protected)
         if core._git(home, "status", "--porcelain").stdout:
             core.commit(home, f"Import {source_label} agent definition")
         snap.verify()
+        _check_import_stage(target, stage_path, stage_fd, parent_fd, chain, protected)
+        # Move the completed home into the stage's sibling namespace atomically.
+        expected = os.stat("home", dir_fd=stage_fd, follow_symlinks=False)
+        _publish(stage_fd, parent_fd, target.name)
+        published = True
+        os.fsync(stage_fd)
+        os.fsync(parent_fd)
         fresh, current = _open_dir(target.parent)
         try:
-            if chain != current or os.fstat(fresh).st_ino != os.fstat(parent_fd).st_ino:
-                raise ImportErrorSafe("destination parent changed")
+            actual = os.stat(target.name, dir_fd=fresh, follow_symlinks=False)
+            if chain != current or not os.path.samestat(expected, actual):
+                raise ImportErrorSafe("published destination binding changed")
         finally:
             os.close(fresh)
-        # Move the completed home into the stage's sibling namespace atomically.
-        stage_fd = os.open(stage, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
-        try:
-            expected = os.stat("home", dir_fd=stage_fd, follow_symlinks=False)
-            _publish(stage_fd, parent_fd, target.name)
-            published = True
-            os.fsync(stage_fd)
-            os.fsync(parent_fd)
-            fresh, current = _open_dir(target.parent)
-            try:
-                actual = os.stat(target.name, dir_fd=fresh, follow_symlinks=False)
-                if chain != current or (actual.st_dev, actual.st_ino) != (
-                    expected.st_dev,
-                    expected.st_ino,
-                ):
-                    raise ImportErrorSafe("published destination binding changed")
-            finally:
-                os.close(fresh)
-            core.load(target)
-            snap.verify()
-        finally:
-            os.close(stage_fd)
+        core.load(target)
+        snap.verify()
         return report
     except ImportErrorSafe:
         if published:
@@ -868,11 +1119,18 @@ def _apply_import(name, runtime, kind, plan, *, path, base, allow_partial, sourc
     finally:
         if parent_fd is not None:
             try:
-                if stage_identity is not None and stage is not None:
-                    info = os.stat(stage, dir_fd=parent_fd, follow_symlinks=False)
-                    if (info.st_dev, info.st_ino) == stage_identity and stat.S_ISDIR(
-                        info.st_mode
+                if stage_fd is not None and stage_identity is not None:
+                    try:
+                        info = os.stat(stage, dir_fd=parent_fd, follow_symlinks=False)
+                    except FileNotFoundError:
+                        info = None
+                    if (
+                        info is not None and (info.st_dev, info.st_ino) == stage_identity
+                        and os.path.samestat(info, os.fstat(stage_fd))
+                        and (sys.platform != "linux" or not _stage_has_mounts(stage_fd))
                     ):
                         shutil.rmtree(stage, dir_fd=parent_fd)
             finally:
+                if stage_fd is not None:
+                    os.close(stage_fd)
                 os.close(parent_fd)

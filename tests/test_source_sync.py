@@ -199,6 +199,35 @@ class SourceSyncTests(unittest.TestCase):
         self.assertFalse(target.exists())
         self.assertEqual(core._git(self.home, "diff", "--cached", "--name-only").stdout, "")
 
+    def test_skill_sync_omits_incoming_runtime_paths_without_changing_local_state(self):
+        require_yaml()
+        profile = self.root / "hermes"
+        for args, skill in (
+            (self.openclaw, self.workspace / "skills/fixture-skill"),
+            (["sync", "hermes", str(self.home), "--source", str(profile)], profile / "skills/fixture-skill"),
+        ):
+            with self.subTest(source=args[1]):
+                skill.mkdir(parents=True)
+                (skill / "SKILL.md").write_text("---\nname: fixture-skill\ndescription: Synthetic skill\n---\n")
+                (skill / "references").mkdir()
+                (skill / "references/guide.md").write_text(args[1])
+                (skill / "references/legacy.log").write_text("incoming runtime data")
+                (skill / "references/.env").symlink_to(self.root / "missing")
+                target = self.home / "skills/fixture-skill"
+                if not target.exists():
+                    (target / "references/.cache").mkdir(parents=True)
+                    (target / "references/.cache/keep").write_text("keep ignored state")
+                    (target / "references/legacy.log").write_text("keep prior tracked state")
+                    core.commit(self.home)
+                plan = self.cli(*args, "--skill", "fixture-skill")
+                self.assertEqual(plan["skills"], {"fixture-skill": "update"})
+                self.cli(*args, "--skill", "fixture-skill", "--apply", plan["plan_id"])
+                self.assertEqual((target / "references/guide.md").read_text(), args[1])
+                self.assertEqual((target / "references/legacy.log").read_text(), "keep prior tracked state")
+                self.assertEqual((target / "references/.cache/keep").read_text(), "keep ignored state")
+                self.assertFalse((target / "references/.env").is_symlink())
+                core.commit(self.home)
+
     def test_hermes_named_profile_memory_precedence_config_opt_out_and_workspace_fallback(self):
         require_yaml()
         source = self.root / "hermes"

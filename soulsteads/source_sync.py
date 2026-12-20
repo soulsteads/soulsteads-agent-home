@@ -138,12 +138,14 @@ def _skill_parent(home, path, chain, root_fd, destination, created):
         raise
 
 
-def _apply(home, root_fd, chain, source, destination, updates, skills):
+def _apply(home, root_fd, chain, source, destination, updates, skills, protected):
     changed = False
     created = {}
     try:
+        hermes._check_destination_placement(home, home, root_fd, chain, protected)
         with cooperative_lock(root_fd):
             _rebind(home, chain)
+            hermes._check_destination_placement(home, home, root_fd, chain, protected)
             core._assert_clean(home)
             # Git status can hide changes to paths carrying these index flags.
             paths = list(updates) + list(skills)
@@ -221,6 +223,8 @@ def _sync(home, kind, root, workspace, profile, names, skill_names, apply):
     source, destination = hermes.Snapshot(), hermes.Snapshot()
     root_fd, chain = hermes._open_dir(home)
     try:
+        protected = tuple(path for path in (root, workspace) if path is not None)
+        hermes._check_destination_placement(home, home, root_fd, chain, protected)
         manifest_path = home / "soulsteads.json"
         manifest = destination.read(manifest_path)
         manifest_text = manifest.decode("utf-8") if manifest is not None else None
@@ -264,7 +268,7 @@ def _sync(home, kind, root, workspace, profile, names, skill_names, apply):
             if apply != plan_id:
                 raise core.HomeError("sync plan does not match; run a fresh preview")
             if updates or skill_updates:
-                _apply(home, root_fd, chain, source, destination, updates, skill_updates)
+                _apply(home, root_fd, chain, source, destination, updates, skill_updates, protected)
             status = "applied" if updates or skill_updates else "unchanged"
         report = {
             "agent": config["name"], "source": kind, "status": status,

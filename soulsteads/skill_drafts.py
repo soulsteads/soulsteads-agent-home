@@ -272,6 +272,31 @@ def apply(path, draft_id):
     return _change(path, draft_id, undo=False)
 
 
+def reject(path, draft_id):
+    """Discard a private draft while its base is still active."""
+    _check_id(draft_id)
+    with _home(path, write=True) as (home, fd, chain), _store(fd) as store:
+        snapshot = _DraftSnapshot()
+        record = _read_draft(home, store, draft_id, snapshot)
+        target = _target(home, record["skill"])
+        if _read_skill(target, snapshot) != record["base"]:
+            raise core.HomeError("cannot reject a skill draft unless its base is still active")
+        snapshot.verify_bounded()
+        _verify_root(home, chain)
+        os.unlink(draft_id + ".json", dir_fd=store)
+        try:
+            os.fsync(store)
+            _, remaining = _draft_text(home, store, draft_id, _DraftSnapshot())
+            if remaining is not None:
+                raise core.HomeError("rejected skill draft is still present")
+            _verify_root(home, chain)
+        except (OSError, core.HomeError) as exc:
+            raise core.HomeError(
+                "skill draft was removed but rejection could not be verified; inspect before retrying"
+            ) from exc
+        return {"id": draft_id, "skill": record["skill"], "status": "rejected"}
+
+
 def undo(path, draft_id):
     """Restore only the captured preimage, leaving Git history and index alone."""
     return _change(path, draft_id, undo=True)
