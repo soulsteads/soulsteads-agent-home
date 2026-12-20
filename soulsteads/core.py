@@ -390,6 +390,47 @@ def _verify_workspace_files(home: Path, files: dict[str, _WorkspaceFile]) -> Non
         _error("workspace selection changed before commit")
 
 
+def _workspace_git_operation_in_progress(home: Path) -> bool:
+    git_dir = home / ".git"
+    # Git can retain REBASE_HEAD after a successful rebase. Only the rebase
+    # state directories indicate that the operation is still in progress.
+    if any(os.path.lexists(git_dir / name) for name in (
+        "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD",
+        "rebase-merge", "rebase-apply", "sequencer",
+    )):
+        return True
+
+    storage = _git(home, "config", "--local", "--get", "extensions.refStorage", check=False)
+    if storage.returncode == 1 and not storage.stderr:
+        return False
+    if storage.returncode != 0:
+        _error(storage.stderr.strip() or "cannot determine Git reference storage")
+    backend = storage.stdout.strip()
+    if backend == "files":
+        return False
+    if backend != "reftable":
+        _error("cannot determine Git reference storage")
+
+    # Reftable can put both operation refs outside the filesystem namespace.
+    # An exact lookup also prevents a same-named branch from matching.
+    for name in ("CHERRY_PICK_HEAD", "REVERT_HEAD"):
+        result = _git(home, "show-ref", "--exists", name, check=False)
+        if result.returncode == 0:
+            return True
+        if result.returncode != 2:
+            detail = result.stderr.strip() or f"Git exited with status {result.returncode}"
+            _error(f"cannot check Git operation state for {name}: {detail}")
+    return False
+
+
+def _require_idle_workspace_git(home: Path) -> None:
+    if _workspace_git_operation_in_progress(home):
+        _error(
+            "workspace selection cannot run during a Git merge, cherry-pick, revert or rebase. "
+            "Finish the Git operation, then retry the workspace selection."
+        )
+
+
 @contextmanager
 def _workspace_index(home: Path) -> Iterator[Path]:
     """Keep tentative Git staging separate while excluding writers to the real index."""
@@ -403,6 +444,7 @@ def _workspace_index(home: Path) -> Iterator[Path]:
         raise HomeError("cannot lock the Git index") from exc
     try:
         os.close(descriptor)
+        _require_idle_workspace_git(home)
         with tempfile.TemporaryDirectory(prefix="workspace-index-", dir=index.parent) as directory:
             temporary = Path(directory) / "index"
             try:
@@ -421,27 +463,61 @@ def _workspace_index(home: Path) -> Iterator[Path]:
         lock.unlink()
 
 
-def _workspace_ref_guard(home: Path, index: Path, head: str, branch: str) -> tuple[str, str]:
+def _workspace_ref_guard(
+    home: Path, index: Path, head: str, branch: str,
+) -> tuple[tuple[str, str], Path]:
     """Require Git to prepare the commit against the original locked refs."""
     hook = index.with_name("reference-transaction")
     checked = index.with_name("ref-guard-checked")
+    prepared = index.with_name("ref-guard-prepared")
+    published = index.with_name("ref-guard-published")
     hook.write_text(
         "#!/bin/sh\n"
-        '[ "$1" = prepared ] || exit 0\n'
+        f"prepared={shlex.quote(str(prepared))}\n"
+        f"published={shlex.quote(str(published))}\n"
+        'case "$1" in\n'
+        '    committed)\n'
+        '        if [ -s "$prepared" ] && [ ! -e "$published" ]; then\n'
+        '            IFS= read -r revision < "$prepared" && printf "%s\\n" "$revision" > "$published"\n'
+        '            exit $?\n'
+        '        fi\n'
+        '        exit 0 ;;\n'
+        '    prepared) ;;\n'
+        '    *) exit 0 ;;\n'
+        'esac\n'
         'reject() { printf "%s\\n" "Git history changed before workspace commit" >&2; exit 1; }\n'
         f"expected_head={shlex.quote(head)}\n"
         f"expected_branch={shlex.quote(branch)}\n"
-        "saw_head=\nsaw_branch=\n"
-        '[ -n "$expected_branch" ] || saw_branch=1\n'
+        f"zero={'0' * len(head)}\n"
+        # Git removes AUTO_MERGE in a separate transaction after committing HEAD.
+        'if [ -f "$published" ]; then\n'
+        '    read -r previous next ref || reject\n'
+        '    [ "$previous" = "$zero" ] && [ "$next" = "$zero" ] && [ "$ref" = AUTO_MERGE ] || reject\n'
+        '    if read -r extra; then reject; fi\n'
+        '    exit 0\n'
+        'fi\n'
+        "saw_head=\nsaw_branch=\nrevision=\n"
         'while read -r previous next ref; do\n'
         '    [ "$previous" = "$expected_head" ] || reject\n'
+        '    [ -z "$revision" ] || [ "$revision" = "$next" ] || reject\n'
+        '    revision=$next\n'
         '    case "$ref" in\n'
-        '        HEAD) saw_head=1 ;;\n'
-        '        "$expected_branch") saw_branch=1 ;;\n'
+        '        HEAD) [ -z "$saw_head" ] || reject; saw_head=1 ;;\n'
+        '        "$expected_branch") [ -n "$expected_branch" ] && [ -z "$saw_branch" ] || reject; saw_branch=1 ;;\n'
         '        *) reject ;;\n'
         '    esac\n'
         'done\n'
-        '[ "$saw_head$saw_branch" = 11 ] || reject\n'
+        # Newer Git omits the reflog-only HEAD row for an attached branch.
+        # Read its symbolic target while Git still holds the prepared locks.
+        'if current_branch=$(git symbolic-ref --quiet HEAD </dev/null); then\n'
+        '    [ "$saw_branch" = 1 ] && [ "$current_branch" = "$expected_branch" ] || reject\n'
+        'else\n'
+        '    [ "$?" = 1 ] && [ -z "$expected_branch" ] && [ "$saw_head" = 1 ] || reject\n'
+        'fi\n'
+        # Verify-only update-ref reports a zero new object on these Git versions.
+        'if [ "$revision" != "$zero" ] && [ "$revision" != "$expected_head" ]; then\n'
+        '    printf "%s\\n" "$revision" > "$prepared" || reject\n'
+        'fi\n'
         f": > {shlex.quote(str(checked))}\n",
         encoding="utf-8",
     )
@@ -455,7 +531,41 @@ def _workspace_ref_guard(home: Path, index: Path, head: str, branch: str) -> tup
     )
     if not checked.is_file():
         _error("Git did not run the workspace commit guard")
-    return options
+    return options, published
+
+
+def _finish_workspace_commit(
+    home: Path, index: Path, opening: str, branch: str, receipt: Path,
+    result: subprocess.CompletedProcess[str],
+) -> tuple[str, str | None]:
+    try:
+        revision = receipt.read_text(encoding="ascii").strip()
+    except FileNotFoundError:
+        if result.returncode:
+            _error(result.stderr.strip() or "Git command failed")
+        _error("Git did not confirm the workspace commit. Inspect git log -1 and git status before retrying.")
+    if len(revision) != len(opening) or not re.fullmatch(r"[0-9a-f]+", revision):
+        _error("Git returned an invalid workspace commit receipt. Inspect git log -1 and git status before retrying.")
+    current = _git(home, "rev-parse", "--verify", "HEAD", check=False)
+    symbolic = _git(home, "symbolic-ref", "--quiet", "HEAD", check=False)
+    parents = _git(home, "show", "-s", "--format=%P", revision, check=False)
+    comparison = _git(home, "diff", "--cached", "--quiet", revision, index=index, check=False)
+    if (
+        current.returncode or current.stdout.strip() != revision
+        or symbolic.returncode != (0 if branch else 1) or symbolic.stdout.strip() != branch
+        or parents.returncode or parents.stdout.strip() != opening
+        or comparison.returncode
+    ):
+        _error(
+            f"Git recorded workspace commit {revision} but its index could not be safely installed. "
+            "Inspect git log -1 and git status before retrying."
+        )
+    if result.returncode:
+        return revision, (
+            f"Git recorded workspace commit {revision} and its index was installed, "
+            "but Git reported a later failure. Inspect git status before retrying."
+        )
+    return revision, None
 
 
 def _staged_names(home: Path, index: Path | None) -> list[str]:
@@ -483,13 +593,15 @@ def commit(
     with ExitStack() as lifetime:
         files = {path: _open_workspace_file(home, path, lifetime) for path in sorted(selected)}
         index = lifetime.enter_context(_workspace_index(home)) if files else None
-        _commit_selected(home, message, files, index)
-    return _git(home, "rev-parse", "HEAD").stdout.strip()
+        revision, diagnostic = _commit_selected(home, message, files, index)
+    if diagnostic:
+        _error(diagnostic)
+    return revision or _git(home, "rev-parse", "HEAD").stdout.strip()
 
 
 def _commit_selected(
     home: Path, message: str | None, files: dict[str, _WorkspaceFile], index: Path | None,
-) -> None:
+) -> tuple[str | None, str | None]:
     selected = files.keys()
     original_head = _git(home, "rev-parse", "HEAD").stdout.strip() if selected else None
     branch = ""
@@ -553,12 +665,15 @@ def _commit_selected(
     if message is None:
         noun = "file" if len(staged) == 1 else "files"
         message = f"Update agent home ({len(staged)} {noun})"
-    options = ()
-    if original_head is not None:
-        assert index is not None
-        options = _workspace_ref_guard(home, index, original_head, branch)
+    if original_head is None:
+        _git(home, "commit", "-m", message)
+        return None, None
+    assert index is not None
+    options, published = _workspace_ref_guard(home, index, original_head, branch)
     _verify_workspace_files(home, files)
-    _git(home, *options, "commit", "-m", message, index=index)
+    _require_idle_workspace_git(home)
+    result = _git(home, *options, "commit", "-m", message, index=index, check=False)
+    return _finish_workspace_commit(home, index, original_head, branch, published, result)
 
 
 def history(home: Path) -> str:

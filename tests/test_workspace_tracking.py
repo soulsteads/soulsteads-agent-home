@@ -362,6 +362,24 @@ class WorkspaceTrackingTests(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD"), initial)
         self.assertEqual(index.read_bytes(), before)
 
+    def test_workspace_commit_cleans_up_auto_merge_ref(self):
+        name = "workspace/report.md"
+        selected = self.write(name)
+        initial = self.git("rev-parse", "HEAD").strip()
+        tree = self.git("rev-parse", "HEAD^{tree}").strip()
+        self.git("update-ref", "--no-deref", "AUTO_MERGE", tree)
+
+        committed = core.commit(self.home, workspace_files=[name])
+
+        self.assertEqual(self.git("rev-parse", f"{committed}^").strip(), initial)
+        self.assertEqual(self.git("show", f"{committed}:{name}"), selected.read_text())
+        cleanup = subprocess.run(
+            ["git", "-C", str(self.home), "rev-parse", "--verify", "--quiet", "AUTO_MERGE"],
+            capture_output=True, check=False,
+        )
+        self.assertEqual(cleanup.returncode, 1)
+        self.assertFalse(cleanup.stdout)
+
     def test_detached_workspace_commit_skips_configured_user_hooks(self):
         initial = self.git("rev-parse", "HEAD").strip()
         self.git("checkout", "--detach")
@@ -381,3 +399,132 @@ class WorkspaceTrackingTests(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD^").strip(), initial)
         self.assertEqual(self.git("show", f"HEAD:{name}"), report.read_text())
         self.assertEqual(self.git("config", "--local", "core.hooksPath").strip(), str(hooks))
+
+    def test_workspace_commit_refuses_a_native_git_operation_before_staging(self):
+        name = "workspace/report.md"
+        report = self.write(name)
+        initial = self.git("rev-parse", "HEAD").strip()
+        git_dir = self.home / ".git"
+        index = git_dir / "index"
+        before = index.read_bytes()
+        sentinels = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
+        for marker in sentinels + ("rebase-merge", "rebase-apply", "sequencer"):
+            with self.subTest(marker=marker):
+                path = git_dir / marker
+                if marker in sentinels:
+                    path.write_text(initial + "\n")
+                else:
+                    path.mkdir()
+                try:
+                    with self.assertRaisesRegex(core.HomeError, "workspace selection cannot run during a Git"):
+                        core.commit(self.home, workspace_files=[name])
+                    self.assertEqual(self.git("rev-parse", "HEAD").strip(), initial)
+                    self.assertEqual(index.read_bytes(), before)
+                    self.assertTrue(path.exists())
+                    self.assertFalse(index.with_name("index.lock").exists())
+                    self.assertFalse(list(git_dir.glob("workspace-index-*")))
+                    self.assertEqual(report.read_text(), "Synthetic workspace output\n")
+                finally:
+                    if marker in sentinels:
+                        path.unlink()
+                    else:
+                        path.rmdir()
+        # Git can retain this ref when rebase completes and removes its directories.
+        (git_dir / "REBASE_HEAD").write_text(initial + "\n")
+        self.git("branch", "CHERRY_PICK_HEAD", initial)
+        self.git("branch", "REVERT_HEAD", initial)
+        result = core.commit(self.home, workspace_files=[name])
+        self.assertEqual(self.git("show", f"{result}:{name}"), report.read_text())
+
+    def test_workspace_commit_refuses_when_git_cannot_read_operation_state(self):
+        name = "workspace/report.md"
+        report = self.write(name)
+        opening = self.git("rev-parse", "HEAD")
+        index = self.home / ".git/index"
+        before = index.read_bytes()
+        git = core._git
+
+        def fail_lookup(home, *args, **options):
+            if args == ("config", "--local", "--get", "extensions.refStorage"):
+                return subprocess.CompletedProcess(args, 0, "reftable\n", "")
+            if args == ("show-ref", "--exists", "CHERRY_PICK_HEAD"):
+                return subprocess.CompletedProcess(args, 2, "", "error: reference does not exist\n")
+            if args == ("show-ref", "--exists", "REVERT_HEAD"):
+                return subprocess.CompletedProcess(args, 1, "", "cannot read reference table\n")
+            return git(home, *args, **options)
+
+        with (
+            patch.object(core, "_git", side_effect=fail_lookup),
+            self.assertRaisesRegex(core.HomeError, "cannot check Git operation state for REVERT_HEAD"),
+        ):
+            core.commit(self.home, workspace_files=[name])
+
+        self.assertEqual(self.git("rev-parse", "HEAD"), opening)
+        self.assertEqual(index.read_bytes(), before)
+        self.assertFalse(index.with_name("index.lock").exists())
+        self.assertFalse(list(index.parent.glob("workspace-index-*")))
+        self.assertEqual(report.read_text(), "Synthetic workspace output\n")
+
+    def test_later_git_failure_preserves_recorded_workspace_commit_and_exact_index(self):
+        name = "workspace/report.md"
+        report = self.write(name)
+        self.write("USER.md", "An older staged description\n")
+        self.git("add", "--", "USER.md")
+        self.write("USER.md", "The newer worktree description\n")
+        opening = self.git("rev-parse", "HEAD").strip()
+        index = self.home / ".git/index"
+        prior_index = index.read_bytes()
+        git = core._git
+
+        def fail_after_publication(home, *args, **options):
+            result = git(home, *args, **options)
+            if "commit" in args:
+                self.assertEqual(result.returncode, 0)
+                result.returncode = 73
+                result.stderr = "Synthetic failure after real Git ref publication"
+            return result
+
+        with (
+            patch.object(core, "_git", side_effect=fail_after_publication),
+            self.assertRaisesRegex(core.HomeError, "Git recorded workspace commit .* and its index was installed"),
+        ):
+            core.commit(self.home, workspace_files=[name])
+
+        result = self.git("rev-parse", "HEAD").strip()
+        self.assertNotEqual(result, opening)
+        self.assertEqual(self.git("rev-parse", "HEAD^").strip(), opening)
+        self.assertEqual(self.git("show", f"{result}:{name}"), report.read_text())
+        self.assertEqual(self.git("show", "HEAD:USER.md"), "The newer worktree description\n")
+        self.assertNotEqual(index.read_bytes(), prior_index)
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+        self.assertFalse(index.with_name("index.lock").exists())
+        self.assertFalse(list(index.parent.glob("workspace-index-*")))
+
+    def test_later_git_failure_does_not_install_a_diverged_temporary_index(self):
+        name = "workspace/report.md"
+        report = self.write(name)
+        opening = self.git("rev-parse", "HEAD").strip()
+        index = self.home / ".git/index"
+        prior_index = index.read_bytes()
+        git = core._git
+
+        def fail_with_changed_index(home, *args, **options):
+            result = git(home, *args, **options)
+            if "commit" in args:
+                self.assertEqual(result.returncode, 0)
+                git(home, "update-index", "--force-remove", "--", name, index=options["index"])
+                result.returncode = 73
+                result.stderr = "Synthetic failed cleanup also changed tentative staging"
+            return result
+
+        with (
+            patch.object(core, "_git", side_effect=fail_with_changed_index),
+            self.assertRaisesRegex(core.HomeError, "Git recorded workspace commit .* but its index could not"),
+        ):
+            core.commit(self.home, workspace_files=[name])
+
+        self.assertEqual(self.git("rev-parse", "HEAD^").strip(), opening)
+        self.assertEqual(self.git("show", f"HEAD:{name}"), report.read_text())
+        self.assertEqual(index.read_bytes(), prior_index)
+        self.assertFalse(index.with_name("index.lock").exists())
+        self.assertFalse(list(index.parent.glob("workspace-index-*")))

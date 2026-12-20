@@ -105,7 +105,11 @@ current contents. A save after that validation remains in the worktree. Home
 can commit the already staged version. Review the file and select it again to
 record the later edit. If Git changes the branch or its tip during the
 operation, review `git status` and `git log -1` before retrying. Workspace
-selection requires Git to support the reference transaction check.
+selection requires Git to support the reference transaction check. Finish a
+Git merge, cherry-pick, revert, or rebase before using `--workspace-file`.
+The managed-only commit path remains available for compatible operations.
+If Git reports an error after recording the commit, inspect its reported
+commit ID and `git status` before you try again.
 
 `soulsteads revert` accepts a hexadecimal ancestor commit ID, requires a clean
 Home, and creates a new commit restoring managed Home files. Workspace files
