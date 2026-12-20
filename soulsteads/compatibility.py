@@ -274,7 +274,21 @@ def mark_copied(readiness):
             transfer["state"] = "copied"
 
 
-def report(documents, skills, config, hindsight_detected):
+def _link_has_tool_policy(config):
+    toolsets = config.get("platform_toolsets")
+    if isinstance(toolsets, dict):
+        # An empty list is an explicit selection, not the CLI default.
+        if toolsets.get("cli") is not None:
+            return True
+    elif toolsets is not None:
+        return True
+    agent = config.get("agent")
+    if isinstance(agent, dict) and agent.get("disabled_toolsets") not in (None, [], ""):
+        return True
+    return config.get("toolsets") not in (None, [], "")
+
+
+def report(documents, skills, config, hindsight_detected, *, preview_link=False):
     """Return a fixed-shape report without serializing source metadata or values."""
     identity = "selected" if "SOUL.md" in documents else "defaults"
     local_memory = (
@@ -361,7 +375,7 @@ def report(documents, skills, config, hindsight_detected):
     configured(
         "tools",
         "tools",
-        config.get("tools"),
+        True if preview_link and _link_has_tool_policy(config) else config.get("tools"),
         "Tool availability is not transferred.",
         "Configure allowed tools manually.",
     )
@@ -469,8 +483,7 @@ def report(documents, skills, config, hindsight_detected):
         )
 
     findings.sort(key=lambda finding: finding["id"])
-    return {
-        "schema_version": _SCHEMA_VERSION,
-        "findings": findings,
-        "readiness": _readiness(documents, skills, config, hindsight_detected),
-    }, manual
+    result = {"schema_version": _SCHEMA_VERSION, "findings": findings}
+    if not preview_link:
+        result["readiness"] = _readiness(documents, skills, config, hindsight_detected)
+    return result, manual
