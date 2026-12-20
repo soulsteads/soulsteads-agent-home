@@ -44,24 +44,9 @@ repository's current CLI. [Set up the source CLI](#set-up-the-source-cli).
 <a id="create-an-agent"></a>
 [What you’ll need and other ways to install](docs/installation.md) · [Create, edit, and launch a Home](docs/home-workflow.md)
 
-### Set up the source CLI
+<a name="set-up-the-source-cli"></a>
 
-With Python 3.11 or newer and [uv](https://docs.astral.sh/uv/) installed, run
-these commands from a checkout of this repository:
-
-```sh
-source_env="$HOME/.local/share/soulsteads-source/venv"
-uv venv --allow-existing "$source_env"
-uv pip install --python "$source_env/bin/python" '.[hermes]'
-source_cli="$source_env/bin/soulsteads"
-"$source_cli" --version
-```
-
-Use `"$source_cli"` for the source examples below and in place of `soulsteads`
-when following their linked guides. In a new shell, set
-`source_cli="$HOME/.local/share/soulsteads-source/venv/bin/soulsteads"` again.
-To use the quickstart release, call its original launcher, usually
-`"$HOME/.local/bin/soulsteads"`.
+[Prefer to install from source?](docs/advanced-usage.md#set-up-the-source-cli)
 
 ### What’s in a Home?
 
@@ -82,29 +67,9 @@ A new Home also includes native configuration files for all four supported tools
 
 Already using [Hermes](docs/hermes-import.md) or [OpenClaw](docs/openclaw-import.md)? Preview which instructions, notes, and local skills can come over before you import. Sessions and live integrations stay behind. You can also [preview updates to an existing Home](docs/source-sync.md).
 
-### Review a Hermes import
+<a name="review-a-hermes-import"></a>
 
-With the source CLI installed, review one explicitly selected profile before
-creating an independent Home:
-
-```sh
-"$source_cli" import-hermes helper --source "$HOME/.hermes" --profile helper \
-  --runtime opencode --path "$HOME/agents/helper" --review
-```
-
-To apply the reviewed selection, replace `--review` with
-`--apply-reviewed PLAN_ID` using the report's `plan_id`. Review again after
-changing the inputs or destination. Incomplete selections require
-`--allow-partial` on both commands. A reviewed import keeps a redacted
-receipt in ignored private storage. Raw native configuration and credentials
-stay with Hermes. Review identity, memory and skills for sensitive content
-before they enter the new Home's Git history.
-[Reviewed import and immediate apply options](docs/hermes-import.md#apply-only-after-review)
-
-For a fresh Codex session that reads the selected Hermes profile in place,
-[review and launch a terminal link](docs/hermes-import.md#keep-one-link-active-in-your-terminal).
-The link lasts for that terminal session. Creating a Git Home is a separate
-step.
+[Review what will come over before importing.](docs/advanced-usage.md#review-a-hermes-import)
 
 <a id="guides"></a><a id="more-documentation"></a>
 
@@ -116,22 +81,9 @@ step.
 
 <a id="configure-and-launch"></a>
 
-### Launch an installed client directly
+<a name="launch-an-installed-client-directly"></a>
 
-Use `run-native` to start Pi, OpenCode or Codex with its own project
-instructions, account, settings and sessions. An ordinary project works without
-an Agent Home profile:
-
-```sh
-"$source_cli" run-native pi --project /path/to/project
-"$source_cli" run-native opencode -- --help
-"$source_cli" run-native codex -- resume SESSION_ID
-```
-
-The current directory is the default. Put native options and subcommands after
-`--`. An absolute `--project` also works if the shell's original directory
-was removed. Use `"$source_cli" run helper` to start a managed session
-with an existing Home. [Direct launch and refresh](docs/runtimes.md#direct-launch-and-refresh)
+[Launch an installed client directly without creating a Home.](docs/advanced-usage.md#launch-an-installed-client-directly)
 
 <a id="know-before-you-start"></a>
 Keep secrets out of tracked files, and review imports and third-party skills before using them. [Safety and privacy](docs/home-workflow.md#safety-and-privacy) explains what stays local and what your agent tool can still access.
