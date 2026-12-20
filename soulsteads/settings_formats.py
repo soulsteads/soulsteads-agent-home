@@ -9,10 +9,15 @@ from typing import Any
 
 from .core import HomeError
 
+_JSONC_LINE_END = re.compile(r"[\r\n]")
+
 
 def _jsonc_clean(text: str, *, trailing=True) -> str:
     """Remove JSONC comments and trailing commas without touching string data."""
     out = list(text)
+    if text.startswith("\ufeff"):
+        # Preserve source offsets while making a leading BOM parse as whitespace.
+        out[0] = " "
     i = 0
     quote = False
     escape = False
@@ -31,8 +36,8 @@ def _jsonc_clean(text: str, *, trailing=True) -> str:
             quote = True
             i += 1
         elif ch == "/" and i + 1 < len(text) and text[i + 1] == "/":
-            j = text.find("\n", i)
-            j = len(text) if j < 0 else j
+            ending = _JSONC_LINE_END.search(text, i + 2)
+            j = ending.start() if ending else len(text)
             for k in range(i, j):
                 out[k] = " "
             i = j
@@ -259,12 +264,15 @@ def update_jsonc(text: str, edits: list[tuple[tuple[str, ...], Any]]) -> str:
                 if close is None:
                     raise HomeError("invalid JSONC object")
                 line_start = result.rfind("\n", 0, close) + 1
+                # Reuse the preceding line break, or the next one on the first line.
+                newline_at = line_start - 1 if line_start else result.find("\n", close)
+                newline = "\r\n" if newline_at > 0 and result[newline_at - 1] == "\r" else "\n"
                 base_indent = re.match(r"[ \\t]*", result[line_start:close]).group(0)
                 child_indent = base_indent + "  "
                 has_items = bool(table)
                 if has_items:
                     last_end = max(meta[2][1] for meta in table.values())
-                    between = _jsonc_clean(result)[last_end:close]
+                    between = _jsonc_clean(result, trailing=False)[last_end:close]
                     raw_between = result[last_end:close]
                     raw_lead = raw_between.lstrip()
                     had_trailing = (
@@ -275,12 +283,12 @@ def update_jsonc(text: str, edits: list[tuple[tuple[str, ...], Any]]) -> str:
                         result = result[:last_end] + "," + result[last_end:]
                         close += 1
                 insertion = (
-                    "\n"
+                    newline
                     + child_indent
                     + json.dumps(key)
                     + ": "
                     + json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-                    + "\n"
+                    + newline
                     + base_indent
                 )
                 result = result[:close] + insertion + result[close:]
@@ -290,6 +298,8 @@ def update_jsonc(text: str, edits: list[tuple[tuple[str, ...], Any]]) -> str:
             table = meta[3]
         else:
             start, end = meta[2]
+            if json.dumps(node, sort_keys=True) == json.dumps(value, sort_keys=True):
+                continue
             encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
             result = result[:start] + encoded + result[end:]
         parse_jsonc(result)
@@ -326,7 +336,15 @@ def delete_jsonc(text: str, path: tuple[str, ...]) -> str:
             comma = visible.find(",", previous[-1][2][1], key_start)
             if comma < 0:
                 raise HomeError("invalid JSONC sibling separator")
-            start, end = comma, value_span[1]
+            # Keep comments attached to the preceding member, while removing
+            # the separator and final member so ordinary JSON stays valid too.
+            result = (
+                text[:comma]
+                + text[comma + 1 : key_start]
+                + text[value_span[1] :]
+            )
+            parse_jsonc(result)
+            return result
         else:
             start, end = key_start, value_span[1]
     result = text[:start] + text[end:]

@@ -1,5 +1,7 @@
 # Canonical shared settings
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Home stores explicit portable intent in `soulsteads.json` as `shared_settings`.
 Use `soulsteads config ./helper --shared-json '<JSON object>'` to replace it.
 The command refreshes native files transactionally; changing the selected
@@ -54,8 +56,10 @@ changes global runtime configuration or authentication.
 ## Native loading and qualification
 
 Codex project-file loading depends on native project trust. Home does not grant
-trust. For Home-managed Codex launches, explicit shared intent is passed as native
-`--config` arguments as well as written to the Home's native file. For `exec`/`e`
+trust. For Home-managed Codex launches, including `run --project`, explicit shared
+intent is passed as native `--config` arguments as well as written to the Home's
+native file. In a separate project, those arguments can override the project's
+settings for that process without changing the project's files. For `exec`/`e`
 placed immediately after Home's `--`, overrides follow the subcommand because
 Codex 0.162.1 uses a separate parser there. Later user-provided native flags retain
 native precedence. Direct Codex launches still depend on native project trust for

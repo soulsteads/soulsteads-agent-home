@@ -81,6 +81,43 @@ class CoreTests(unittest.TestCase):
                 stat.S_IMODE((installed / "scripts/check.sh").stat().st_mode), 0o700
             )
 
+    def test_install_skill_accepts_only_literal_quoted_or_bare_slug_names(self) -> None:
+        with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
+            root = Path(temporary)
+            home = create("ada", "opencode", base=root / "agents")
+            for name_line in (
+                "name: 'single-quoted-skill'",
+                "name: bare-skill",
+            ):
+                with self.subTest(name_line=name_line):
+                    source = root / f"source-{name_line.split(': ')[1].strip(chr(39) + chr(34))}"
+                    source.mkdir()
+                    (source / "SKILL.md").write_text(
+                        f"---\n{name_line}\ndescription: A useful skill.\n---\n",
+                        encoding="utf-8",
+                    )
+                    installed = install_skill(home, source)
+                    expected = name_line.split(": ", 1)[1].strip("'\\\"")
+                    self.assertEqual(installed, home / "skills" / expected)
+
+            for malformed, expected_path in (
+                ('name: "mismatched-slug\'', "mismatched-slug"),
+                ('name: "bad/slug"', "bad-slug"),
+            ):
+                with self.subTest(malformed=malformed):
+                    source = root / f"invalid-{expected_path}"
+                    source.mkdir()
+                    (source / "SKILL.md").write_text(
+                        f"---\n{malformed}\ndescription: A useful skill.\n---\n",
+                        encoding="utf-8",
+                    )
+                    before = sorted(path.name for path in (home / "skills").iterdir())
+                    with self.assertRaises(HomeError):
+                        install_skill(home, source)
+                    self.assertEqual(
+                        sorted(path.name for path in (home / "skills").iterdir()), before
+                    )
+
     def test_install_skill_requires_safe_valid_frontmatter(self) -> None:
         with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
             root = Path(temporary)
@@ -134,6 +171,64 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(
                 (home / "SOUL.md").read_text(encoding="utf-8"), original_soul
             )
+
+    def test_revert_restores_crlf_settings_bytes(self) -> None:
+        with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
+            home = create(
+                "ada", "pi", base=Path(temporary) / "agents", with_skills=False
+            )
+            subprocess.run(
+                ["git", "-C", str(home), "config", "core.autocrlf", "false"],
+                check=True,
+            )
+            settings = home / ".pi" / "settings.json"
+            original = b'{\r\n  "defaultModel": "qa-baseline"\r\n}\r\n'
+            settings.write_bytes(original)
+            baseline = commit(home, "Baseline native Pi settings")
+            settings.write_bytes(b'{\r\n  "defaultModel": "qa-updated"\r\n}\r\n')
+            commit(home, "Change model")
+            restored = revert(home, baseline)
+            self.assertNotEqual(restored, baseline)
+            self.assertEqual(settings.read_bytes(), original)
+            self.assertIn(f"Restore {baseline}", history(home))
+
+    def test_revert_signing_failure_leaves_home_ready_to_retry(self) -> None:
+        with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
+            root = Path(temporary)
+            home = create("helper", "pi", base=root / "agents", with_skills=False)
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(home), *args])
+
+            baseline = git("rev-parse", "HEAD").decode().strip()
+            soul = home / "SOUL.md"
+            updated = b"# Updated inventory instructions\n"
+            soul.write_bytes(updated)
+            before = commit(home, "Update inventory instructions")
+            index = git("ls-files", "--stage", "-z")
+            ignored = home / "workspace" / "report.txt"
+            ignored.write_bytes(b"local report\n")
+            signer = root / "refuse-signing"
+            signer.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            signer.chmod(0o700)
+            git("config", "gpg.format", "openpgp")
+            git("config", "gpg.program", str(signer))
+            git("config", "commit.gpgsign", "true")
+
+            with self.assertRaisesRegex(HomeError, "failed to sign"):
+                revert(home, baseline)
+            self.assertEqual(git("rev-parse", "HEAD").decode().strip(), before)
+            self.assertEqual(git("ls-files", "--stage", "-z"), index)
+            self.assertEqual(git("status", "--porcelain"), b"")
+            self.assertEqual(soul.read_bytes(), updated)
+            self.assertEqual(ignored.read_bytes(), b"local report\n")
+
+            git("config", "commit.gpgsign", "false")
+            restored = revert(home, baseline)
+            self.assertEqual(git("rev-parse", f"{restored}^"), (before + "\n").encode())
+            self.assertEqual(git("rev-parse", f"{restored}^{{tree}}"),
+                             git("rev-parse", f"{baseline}^{{tree}}"))
+            self.assertEqual(ignored.read_bytes(), b"local report\n")
 
     def test_load_reads_only_standalone_manifest(self) -> None:
         with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:

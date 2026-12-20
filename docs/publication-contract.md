@@ -1,5 +1,7 @@
 # Native-file publication contract
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Native sync holds the cooperative lock on the initially opened Home and retains
 that root descriptor through admission and publication. Bounded configuration
 content reads are relative to that descriptor, so replacing the pathname cannot

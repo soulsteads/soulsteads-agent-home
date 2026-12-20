@@ -74,6 +74,13 @@ class ImprovementCLITests(unittest.TestCase):
         status, _, err = self.call("skill", "undo", str(self.home), draft_id)
         self.assertEqual((status, err), (0, ""))
         self.assertEqual(active.read_bytes(), before)
+        status, out, err = self.call("skill", "reject", str(self.home), draft_id)
+        self.assertEqual((status, err), (0, ""))
+        self.assertEqual(json.loads(out)["status"], "rejected")
+        status, out, err = self.call("skill", "apply", str(self.home), draft_id)
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("skill draft not found", err)
+        self.assertEqual(active.read_bytes(), before)
 
     def test_skill_learn_preview_coexists_with_a_local_draft(self):
         home = str(self.home)

@@ -1,5 +1,7 @@
 # Install, use and recover a standalone Home
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 This path needs Python 3.11 or newer with `venv` and `pip`, Git, and a separately
 installed and authenticated native Codex CLI on `PATH`. On distributions that
 split Python packaging, install their public Python venv/pip packages first.
@@ -12,6 +14,16 @@ No other Soulsteads product, Hermes, memory service, private script, or develope
 checkout is needed. The `settings` extra below supplies public `tomlkit` for
 Codex TOML edits. Ordinary Home commands have no Python runtime dependencies;
 Hermes import separately requires the `hermes` extra.
+
+## One-command install
+
+Run this in Bash on a machine with Python 3.11+, Git, `curl`, and `uv`:
+
+```bash
+(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
+```
+
+The script downloads the pinned release wheel from GitHub, verifies its SHA-256, and installs it in a private per-user environment. It puts the `soulsteads` launcher under `~/.local/bin` (or `XDG_BIN_HOME`), without replacing an existing launcher. It creates a verified example in a temporary directory and prints its location. It does not log into a model, launch an agent, or start a service. Use `bash install.sh --installed` with a downloaded script and an existing CLI to skip the installation. Remove the example directory when you no longer need it.
 
 ## Install an exact artifact
 
@@ -31,7 +43,7 @@ tar -xf "$SOURCE_ARCHIVE" -C source
 # directory, use ./source/<directory> in place of ./source on the next line.
 python3 -m venv .venv
 .venv/bin/python -m pip wheel --no-deps --wheel-dir dist ./source
-.venv/bin/python -m pip install './dist/soulsteads-0.2.0-py3-none-any.whl[settings]'
+.venv/bin/python -m pip install './dist/soulsteads-0.3.0-py3-none-any.whl[settings]'
 export PATH="$PWD/.venv/bin:$PATH"
 soulsteads --help
 ```
@@ -41,6 +53,27 @@ Building requires access to public build dependencies (`setuptools>=68`); instal
 For a supplied wheel, omit extraction/build and install the exact wheel path with
 `[settings]` instead. A wheel installation does not require Git history or the
 source directory. Git is still needed to create and version Homes.
+
+## Debian package
+
+For Debian 13 or later, build a binary package from a clean checkout with
+`uv` and `dpkg-deb` available. This does not install the package or activate a
+service:
+
+```sh
+scripts/build-deb.sh --out-dir ./dist/debian
+```
+
+The command builds the wheel from source, installs its payload under
+`/usr/lib/python3/dist-packages` in `soulsteads-agent-home`, generates the
+`/usr/bin/soulsteads` entry point, and smoke-tests an extracted package from an
+isolated `HOME` and `PYTHONPATH`. The package depends on Python 3.11+ and Git;
+its Hermes, settings, and Linux vault extras are Debian `Recommends`.
+
+The Debian version is derived from the built wheel's release version. It
+preserves prerelease and epoch ordering; Python local version labels (such as
+`+local`) are not supported for Debian builds. Epochs appear as `%3a` in artifact
+filenames and `:` in package metadata.
 
 ## First useful work
 
@@ -99,8 +132,10 @@ soulsteads run ./packer
 
 The first two commands are expected to report the malformed configuration.
 Replace `BASELINE_COMMIT_ID` with the reviewed hexadecimal ancestor ID.
-Restore requires a clean tracked tree and creates a new commit; it preserves
-history, ignored workspace output and untracked files. Operator-owned native
+Restore requires a clean Git status and creates a new commit. Ignored runtime
+state and workspace output stay in place. Set aside any unignored, untracked
+files privately before restoring, then return them after verifying the result.
+Operator-owned native
 settings present in the baseline return with that snapshot. Changes made after
 the baseline are not merged into the restored configuration. Start a fresh native
 process to load it. Restoring a revision that is already checked out, with no

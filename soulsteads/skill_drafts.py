@@ -219,6 +219,15 @@ def _summary(record):
     }
 
 
+def _lf_lines(text):
+    """Split only on physical LF bytes, retaining each line's terminator."""
+    parts = text.split("\n")
+    lines = [part + "\n" for part in parts[:-1]]
+    if parts[-1]:
+        lines.append(parts[-1])
+    return lines
+
+
 def show(path, draft_id):
     """Display just the private diff and reason; never create draft storage."""
     _check_id(draft_id)
@@ -227,8 +236,8 @@ def show(path, draft_id):
         record = _read_draft(home, store, draft_id, snapshot)
         target = _target(home, record["skill"]).relative_to(home)
         lines = difflib.unified_diff(
-            record["base"].splitlines(keepends=True),
-            record["candidate"].splitlines(keepends=True),
+            _lf_lines(record["base"]),
+            _lf_lines(record["candidate"]),
             fromfile=f"a/{target}", tofile=f"b/{target}",
         )
         diff = "".join(
@@ -261,6 +270,31 @@ def _change(path, draft_id, *, undo):
 def apply(path, draft_id):
     """Approve and publish the exact reviewed draft."""
     return _change(path, draft_id, undo=False)
+
+
+def reject(path, draft_id):
+    """Discard a private draft while its base is still active."""
+    _check_id(draft_id)
+    with _home(path, write=True) as (home, fd, chain), _store(fd) as store:
+        snapshot = _DraftSnapshot()
+        record = _read_draft(home, store, draft_id, snapshot)
+        target = _target(home, record["skill"])
+        if _read_skill(target, snapshot) != record["base"]:
+            raise core.HomeError("cannot reject a skill draft unless its base is still active")
+        snapshot.verify_bounded()
+        _verify_root(home, chain)
+        os.unlink(draft_id + ".json", dir_fd=store)
+        try:
+            os.fsync(store)
+            _, remaining = _draft_text(home, store, draft_id, _DraftSnapshot())
+            if remaining is not None:
+                raise core.HomeError("rejected skill draft is still present")
+            _verify_root(home, chain)
+        except (OSError, core.HomeError) as exc:
+            raise core.HomeError(
+                "skill draft was removed but rejection could not be verified; inspect before retrying"
+            ) from exc
+        return {"id": draft_id, "skill": record["skill"], "status": "rejected"}
 
 
 def undo(path, draft_id):

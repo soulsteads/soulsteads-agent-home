@@ -16,6 +16,20 @@ class SettingsFormatTests(unittest.TestCase):
         text = '{\n  // retained note\n  "model": "old",\n}\n'
         self.assertEqual(parse_jsonc(text), {"model": "old"})
 
+    def test_jsonc_line_comments_end_at_bare_cr(self):
+        for text in (
+            '{\r  // note\r  "model": "old"\r}\r',
+            '{\n  // note\r  "model": "old",\n  "keep": true\n}',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(parse_jsonc(text)["model"], "old")
+
+    def test_jsonc_identical_update_preserves_original_value_text(self):
+        text = '{\n  "compaction": {\n    // keep this comment\n    "auto": false\n  }\n}\n'
+        self.assertEqual(
+            update_jsonc(text, [(('compaction',), {"auto": False})]), text
+        )
+
     def test_jsonc_update_retains_unrelated_comments(self):
         text = '{\n  // user note\n  "model": "old",\n  "keep": true\n}\n'
         changed = update_jsonc(text, [(("model",), "new")])
@@ -52,9 +66,48 @@ class SettingsFormatTests(unittest.TestCase):
         self.assertNotIn('"model"', deleted)
         self.assertTrue(parse_jsonc(deleted)["keep"])
 
+    def test_jsonc_insertion_preserves_local_line_endings(self):
+        for newline in ("\n", "\r\n"):
+            for lines, pointer in (
+                (['{', '  // keep', '  "old": true', '}', ''], ("new",)),
+                (['{', '  // keep', '  "nested": {}', '}', ''], ("nested", "new")),
+                (['{"nested": {}}', ''], ("nested", "new")),
+            ):
+                with self.subTest(newline=newline, pointer=pointer, lines=lines):
+                    original = newline.join(lines)
+                    changed = update_jsonc(original, [(pointer, "value")])
+                    self.assertEqual(changed.count(newline), original.count(newline) + 2)
+                    self.assertNotIn("\n", changed.replace(newline, ""))
+                    self.assertNotIn("\r", changed.replace(newline, ""))
+                    expected = parse_jsonc(original)
+                    target = expected if len(pointer) == 1 else expected[pointer[0]]
+                    target[pointer[-1]] = "value"
+                    self.assertEqual(parse_jsonc(changed), expected)
+                    if "// keep" in original:
+                        self.assertIn("// keep" + newline, changed)
+
     def test_jsonc_insert_after_trailing_comma(self):
         changed = update_jsonc('{"old": 1,}', [(("new",), 2)])
         self.assertEqual(parse_jsonc(changed), {"old": 1, "new": 2})
+
+    def test_jsonc_insert_after_value_block_comment_without_trailing_comma(self):
+        for text in (
+            '{"old": 1 /* value note */}',
+            '{"old": 1 /* value note */,}',
+        ):
+            with self.subTest(text=text):
+                changed = update_jsonc(text, [(("new",), 2)])
+                self.assertIn("/* value note */", changed)
+                self.assertEqual(parse_jsonc(changed), {"old": 1, "new": 2})
+
+    def test_jsonc_delete_last_member_preserves_previous_inline_comment(self):
+        text = (
+            '{\n  "autoupdate": false, // Retain this note.\n'
+            '  "model": "fixture/model"\n}\n'
+        )
+        changed = delete_jsonc(text, ("model",))
+        self.assertIn("// Retain this note.\n", changed)
+        self.assertEqual(parse_jsonc(changed), {"autoupdate": False})
 
     def test_jsonc_rejects_malformed_documents(self):
         with self.assertRaises(HomeError):

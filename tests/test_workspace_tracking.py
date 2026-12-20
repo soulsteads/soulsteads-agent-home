@@ -210,20 +210,174 @@ class WorkspaceTrackingTests(unittest.TestCase):
 
     def test_workspace_edit_during_snapshot_is_not_committed(self):
         name = "workspace/report.md"
-        report = self.write(name)
-        initial = self.git("rev-parse", "HEAD")
         git = core._git_bytes
+        index = self.home / ".git/index"
 
-        def concurrent_edit(home, *args, **options):
-            result = git(home, *args, **options)
-            if args[0] == "hash-object":
-                report.write_text("New version from a concurrent editor\n")
-            return result
+        for phase in ("hash-object", "update-index"):
+            with self.subTest(phase=phase):
+                report = self.write(name)
+                self.write("USER.md", "An independently staged edit\n")
+                self.git("add", "--", "USER.md")
+                edited_identity = f"A newer identity edit during {phase}\n"
+                self.write("USER.md", edited_identity)
+                initial = self.git("rev-parse", "HEAD")
+                before = index.read_bytes()
+                git_entries = set((self.home / ".git").iterdir())
+                edited = False
+
+                def concurrent_edit(home, *args, trigger=phase, output=report, **options):
+                    nonlocal edited
+                    result = git(home, *args, **options)
+                    if args[0] == trigger:
+                        output.write_text("New version from a concurrent editor\n")
+                        edited = True
+                    return result
+
+                with (
+                    patch.object(core, "_git_bytes", side_effect=concurrent_edit),
+                    self.assertRaisesRegex(core.HomeError, "workspace selection changed"),
+                ):
+                    core.commit(self.home, workspace_files=[name])
+
+                self.assertTrue(edited)
+                self.assertEqual(self.git("rev-parse", "HEAD"), initial)
+                self.assertEqual(index.read_bytes(), before)
+                self.assertEqual(set((self.home / ".git").iterdir()), git_entries)
+                self.assertEqual(self.git("show", ":USER.md"), "An independently staged edit\n")
+                self.assertEqual((self.home / "USER.md").read_text(), edited_identity)
+                self.assertEqual(report.read_text(), "New version from a concurrent editor\n")
+                self.assertNotIn(name, self.git("ls-files", "--cached"))
+                revision = core.commit(self.home, "Commit only the managed edit")
+                self.assertEqual(self.git("show", f"{revision}:USER.md"), edited_identity)
+                self.assertNotIn(name, self.git("ls-tree", "-r", "--name-only", revision))
+
+    def test_workspace_selection_keeps_an_existing_git_index_lock(self):
+        name = "workspace/report.md"
+        report = self.write(name)
+        index = self.home / ".git/index"
+        lock = index.with_name("index.lock")
+        initial = self.git("rev-parse", "HEAD")
+        before = index.read_bytes()
+        lock.write_bytes(b"another Git operation")
+
+        with self.assertRaisesRegex(core.HomeError, "Git index is locked"):
+            core.commit(self.home, workspace_files=[name])
+
+        self.assertEqual(lock.read_bytes(), b"another Git operation")
+        self.assertEqual(index.read_bytes(), before)
+        self.assertEqual(self.git("rev-parse", "HEAD"), initial)
+        self.assertEqual(report.read_text(), "Synthetic workspace output\n")
+
+
+    def test_workspace_commit_refuses_a_concurrent_git_commit(self):
+        name = "workspace/report.md"
+        self.write(name)
+        initial = self.git("rev-parse", "HEAD").strip()
+        index = self.home / ".git/index"
+        self.write("USER.md", "An earlier staged identity edit\n")
+        self.git("add", "--", "USER.md")
+        before = index.read_bytes()
+        git_entries = set((self.home / ".git").iterdir())
+        independent_index = self.root / "independent-index"
+        other_content = "A concurrent Git client's SOUL change\n"
+        blob = subprocess.check_output(
+            ["git", "-C", str(self.home), "hash-object", "-w", "--stdin"],
+            input=other_content, text=True,
+        ).strip()
+        env = {**os.environ, "GIT_INDEX_FILE": str(independent_index)}
+        self.addCleanup(independent_index.unlink, missing_ok=True)
+        subprocess.run(["git", "-C", str(self.home), "read-tree", initial], env=env, check=True)
+        subprocess.run(
+            ["git", "-C", str(self.home), "update-index", "--cacheinfo", f"100644,{blob},SOUL.md"],
+            env=env, check=True,
+        )
+        other_tree = subprocess.check_output(
+            ["git", "-C", str(self.home), "write-tree"], env=env, text=True,
+        ).strip()
+        other = self.git("commit-tree", other_tree, "-p", initial, "-m", "Concurrent Git commit").strip()
+        git = core._git
+
+        def advance_head(home, *args, **options):
+            if "commit" in args:
+                git(home, "update-ref", "HEAD", other, initial)
+            return git(home, *args, **options)
 
         with (
-            patch.object(core, "_git_bytes", side_effect=concurrent_edit),
-            self.assertRaisesRegex(core.HomeError, "workspace selection changed"),
+            patch.object(core, "_git", side_effect=advance_head),
+            self.assertRaisesRegex(core.HomeError, "Git history changed before workspace commit"),
         ):
             core.commit(self.home, workspace_files=[name])
-        self.assertEqual(self.git("rev-parse", "HEAD"), initial)
+
+        self.assertEqual(self.git("rev-parse", "HEAD").strip(), other)
+        self.assertEqual(self.git("show", "HEAD:SOUL.md"), other_content)
+        self.assertEqual(index.read_bytes(), before)
+        self.assertEqual(set((self.home / ".git").iterdir()), git_entries)
         self.assertNotIn(name, self.git("ls-files", "--cached"))
+
+    def test_workspace_commit_refuses_a_branch_switch_at_the_same_commit(self):
+        name = "workspace/report.md"
+        self.write(name)
+        initial = self.git("rev-parse", "HEAD").strip()
+        branch = self.git("symbolic-ref", "HEAD").strip()
+        self.git("branch", "parallel")
+        index = self.home / ".git/index"
+        before = index.read_bytes()
+        git = core._git
+
+        def switch_ref(home, *args, **options):
+            if "commit" in args:
+                git(home, "symbolic-ref", "HEAD", "refs/heads/parallel")
+            return git(home, *args, **options)
+
+        with (
+            patch.object(core, "_git", side_effect=switch_ref),
+            self.assertRaisesRegex(core.HomeError, "Git history changed before workspace commit"),
+        ):
+            core.commit(self.home, workspace_files=[name])
+
+        self.assertEqual(self.git("symbolic-ref", "HEAD").strip(), "refs/heads/parallel")
+        self.assertEqual(self.git("rev-parse", branch).strip(), initial)
+        self.assertEqual(self.git("rev-parse", "HEAD").strip(), initial)
+        self.assertEqual(index.read_bytes(), before)
+
+    def test_workspace_commit_refuses_without_a_prepared_guard(self):
+        name = "workspace/report.md"
+        self.write(name)
+        initial = self.git("rev-parse", "HEAD")
+        index = self.home / ".git/index"
+        before = index.read_bytes()
+        git = core._git
+
+        def ignore_guard(home, *args, **options):
+            if "update-ref" in args and "--stdin" in args:
+                args = args[2:]
+            return git(home, *args, **options)
+
+        with (
+            patch.object(core, "_git", side_effect=ignore_guard),
+            self.assertRaisesRegex(core.HomeError, "Git did not run the workspace commit guard"),
+        ):
+            core.commit(self.home, workspace_files=[name])
+
+        self.assertEqual(self.git("rev-parse", "HEAD"), initial)
+        self.assertEqual(index.read_bytes(), before)
+
+    def test_detached_workspace_commit_skips_configured_user_hooks(self):
+        initial = self.git("rev-parse", "HEAD").strip()
+        self.git("checkout", "--detach")
+        name = "workspace/report.md"
+        report = self.write(name)
+        hooks = self.root / "user-hooks"
+        hooks.mkdir()
+        for name_of_hook in ("pre-commit", "reference-transaction"):
+            hook = hooks / name_of_hook
+            hook.write_text("#!/bin/sh\nexit 1\n")
+            hook.chmod(0o700)
+        self.git("config", "--local", "core.hooksPath", str(hooks))
+
+        revision = core.commit(self.home, "Save the report from a detached Home", workspace_files=[name])
+
+        self.assertEqual(self.git("rev-parse", "HEAD").strip(), revision)
+        self.assertEqual(self.git("rev-parse", "HEAD^").strip(), initial)
+        self.assertEqual(self.git("show", f"HEAD:{name}"), report.read_text())
+        self.assertEqual(self.git("config", "--local", "core.hooksPath").strip(), str(hooks))

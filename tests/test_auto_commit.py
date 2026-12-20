@@ -35,8 +35,14 @@ class AutomaticCommitTests(unittest.TestCase):
             tmp = Path(raw_tmp).resolve()
             home = create("helper", "opencode", base=tmp / "agents")
             before = self.git(home, "rev-parse", "HEAD")
-            with self.assertRaises(HomeError):
-                commit(home)
+            for message in (None, "Snapshot ignored workspace output"):
+                with self.subTest(message=message):
+                    if message is not None:
+                        (home / "workspace" / "report.txt").write_bytes(b"local report\n")
+                    with self.assertRaisesRegex(HomeError, "no changes to commit"):
+                        commit(home, message)
+                    self.assertEqual(self.git(home, "status", "--porcelain"), "")
+            self.assertEqual((home / "workspace" / "report.txt").read_bytes(), b"local report\n")
             self.assertEqual(self.git(home, "rev-parse", "HEAD"), before)
 
     def test_unsafe_staged_file_still_rejected_without_message(self):

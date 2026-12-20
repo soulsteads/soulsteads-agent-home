@@ -40,6 +40,21 @@ def prepare_launch(
     ):
         raise core.HomeError("extra launch arguments must be strings")
 
+    pi_management = runtime == "pi" and bool(extra) and extra[0] == "mcp"
+    if preview and pi_management:
+        return {
+            "preview": True,
+            "runtime": runtime,
+            "cwd": str(project),
+            "extra": list(extra),
+            "resource_inputs": {"instructions": [], "skills": []},
+            "limits": [
+                "Pi native management command; Home identity and skills are not supplied.",
+                "The native command may read or update its project/global MCP "
+                "configuration or authentication in the selected project context.",
+            ],
+        }
+
     if preview and runtime in {"pi", "opencode"}:
         from .project_adapters.context import collect_context
 
@@ -75,6 +90,17 @@ def prepare_launch(
         raise core.HomeError(
             "project launch selection is not qualified for this runtime"
         )
+    if pi_management:
+        return {
+            "cwd": str(project),
+            "argv": ["pi", *extra],
+            "env": {},
+            "qualification": "Pi native MCP dispatch; installed version is not probed",
+            "limits": [
+                "Native MCP management uses the selected project cwd and receives no Home identity or skills.",
+                "Pi controls access to project/global MCP configuration and authentication; this launcher does not sandbox or alter those native permissions.",
+            ],
+        }
 
     from .project_adapters.resources import ResourceLaunch, copy_resources
 

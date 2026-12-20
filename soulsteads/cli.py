@@ -3,11 +3,17 @@
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 
+from . import __version__
 from .runtimes import RUNTIMES
+
+
+NATIVE_CLIENTS = ("codex", "opencode", "pi")
 
 
 def _learning_options(command):
@@ -38,8 +44,10 @@ def _learning_policy(args):
 def parser():
     result = argparse.ArgumentParser(
         prog="soulsteads",
-        description="Create and manage local, Git-tracked agent homes.",
+        description="Create and manage durable, Git-tracked agent homes: agent files, skills, and configuration. Homes prepare agents; they do not run model sessions.",
+        epilog="Next: use `soulsteads --help` to choose a command, then follow README.md: Get started for a first home and Configure and launch for runtime setup.",
     )
+    result.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     result.add_argument(
         "--agents-dir",
         type=Path,
@@ -68,7 +76,7 @@ def parser():
     importer.add_argument(
         "--source", type=Path, required=True, help="Parent Hermes home"
     )
-    importer.add_argument("--profile", default="default")
+    importer.add_argument("--profile", help="Hermes profile (defaults to default except for --preview-link)")
     importer.add_argument("--runtime", required=True, choices=RUNTIMES)
     importer.add_argument("--path", type=Path)
     importer.add_argument(
@@ -87,11 +95,54 @@ def parser():
         action="store_true",
         help="Acknowledge reported manual migration work",
     )
-    importer.add_argument(
+    import_mode = importer.add_mutually_exclusive_group()
+    import_mode.add_argument(
         "--apply",
         action="store_true",
-        help="Create a new home; default is inspection only",
+        help="Import immediately without binding an earlier inspection",
     )
+    import_mode.add_argument(
+        "--review", action="store_true",
+        help="Preview an exact import plan and its private destination without writing",
+    )
+    import_mode.add_argument(
+        "--apply-reviewed", metavar="PLAN_ID",
+        help="Create a new Home only if the exact reviewed import plan still matches",
+    )
+    import_mode.add_argument(
+        "--preview-link", action="store_true",
+        help="Check an explicit workspace and Hermes profile for a future Codex link",
+    )
+    hermes_run = commands.add_parser(
+        "run-hermes", help="Review a read-only Hermes selection or launch it in private native Codex"
+    )
+    hermes_run.add_argument("name")
+    hermes_run.add_argument("--source", type=Path, required=True)
+    hermes_run.add_argument("--profile", default="default")
+    hermes_run.add_argument("--workspace", type=Path, required=True)
+    hermes_run.add_argument("--codex-home", type=Path, required=True, help="Dedicated private Codex sign-in directory")
+    hermes_run.add_argument("--model", required=True, help="Explicit native Codex model")
+    hermes_run.add_argument(
+        "--restriction", choices=("high", "medium", "low"), default="medium",
+        help="Project filesystem scope for native Codex (default: medium)",
+    )
+    hermes_run.add_argument(
+        "--additional-write-root", type=Path,
+        help="Existing additional output directory explicitly required by low restriction",
+    )
+    hermes_run.add_argument("--include-memory", action="store_true", help="Approve eligible local MEMORY.md for this selection")
+    hermes_run.add_argument("--mcp-config", type=Path, help="Explicitly approve a separate native Codex stdio MCP policy file")
+    hermes_run.add_argument("--deny-read", type=Path, action="append", default=[])
+    hermes_run.add_argument("--use-https-proxy", action="store_true", help="Explicitly use the caller's HTTPS_PROXY for the native client")
+    hermes_run.add_argument(
+        "--app-server", action="store_true",
+        help="Review or launch a private Codex app-server over stdio for a trusted local client",
+    )
+    hermes_mode = hermes_run.add_mutually_exclusive_group()
+    hermes_mode.add_argument("--launch", metavar="REVIEW_ID", help="Launch an unchanged reviewed selection")
+    hermes_mode.add_argument("--session", action="store_true", help="Interactively link, review, launch and unlink without storing a binding")
+    hermes_run.add_argument("--prompt-file", type=Path, help="Read the launch prompt from this file instead of stdin")
+    hermes_run.add_argument("--json-events", action="store_true", help="Stream native Codex JSON events during launch")
     claw = commands.add_parser(
         "import-openclaw", help="Inspect or import an explicit OpenClaw workspace"
     )
@@ -110,14 +161,46 @@ def parser():
     claw.add_argument(
         "--apply", action="store_true", help="Create a new Home; otherwise inspect only"
     )
+    sync_command = commands.add_parser(
+        "sync", help="Preview or apply one-way document and selected skill updates"
+    )
+    sources = sync_command.add_subparsers(dest="source_kind", required=True)
+    for kind in ("hermes", "openclaw"):
+        source = sources.add_parser(kind)
+        source.add_argument("agent", help="Existing Home name or path")
+        source.add_argument(
+            "--workspace", type=Path, required=kind == "openclaw",
+            help="OpenClaw agent workspace" if kind == "openclaw" else "Hermes instruction-file fallback",
+        )
+        if kind == "hermes":
+            source.add_argument("--source", type=Path, required=True, help="Parent Hermes home")
+            source.add_argument("--profile", default="default")
+        source.add_argument(
+            "--file", action="append", default=[],
+            choices=("AGENTS.md", "MEMORY.md", "SOUL.md", "USER.md"),
+            help="Limit sync to this document; repeat as needed",
+        )
+        source.add_argument("--include-memory", action="store_true", help="Allow curated MEMORY.md")
+        source.add_argument("--skill", action="append", default=[],
+                            help="Select a portable local skill by name; repeat as needed")
+        source.add_argument("--apply", metavar="PLAN_ID", help="Apply only the matching preview")
     verify = commands.add_parser(
         "verify", help="Check a Home offline without launching its runtime"
     )
     verify.add_argument("agent")
     verify.add_argument(
+        "--format", choices=("json", "text"), default="json",
+        help="Output JSON (default) or a human-readable summary",
+    )
+    verify.add_argument(
         "--probe-versions",
         action="store_true",
         help="Also run each installed harness's version command (read-only, opt-in)",
+    )
+    verify.add_argument(
+        "--no-credential-check",
+        action="store_true",
+        help="Do not check whether the Home's Hindsight credential variable is set",
     )
     capabilities = commands.add_parser(
         "capabilities",
@@ -248,6 +331,7 @@ def parser():
     for action, summary in (
         ("show", "Read a private draft and its diff"),
         ("apply", "Approve and apply the exact draft if its base is still current"),
+        ("reject", "Discard the exact private draft if its base is still current"),
         ("undo", "Restore the prior skill body if the applied bytes are still current"),
     ):
         command = skills.add_parser(action, help=summary)
@@ -272,6 +356,16 @@ def parser():
         "--credential", action="append", default=[], metavar="ENV=ALIAS[.FIELD]",
         help="Inject one vault value or login field into the runtime environment; repeat as needed",
     )
+    native = commands.add_parser(
+        "run-native",
+        allow_abbrev=False,
+        help="Launch the installed client with its own configuration and state",
+        description="Run the installed client directly in the current directory or selected project. "
+        "The client owns its account, model, instructions, extensions, permissions and sessions.",
+        usage="%(prog)s CLIENT [--project DIR] [-- CLIENT_ARGS ...]",
+    )
+    native.add_argument("client", choices=NATIVE_CLIENTS, metavar="CLIENT", help="codex, opencode or pi")
+    native.add_argument("--project", type=Path, metavar="DIR", help="Native client's working directory (default: current directory)")
     vault = commands.add_parser("vault", help="Manage Home credentials in the Linux keyring")
     vault_commands = vault.add_subparsers(dest="vault_command", required=True)
     put = vault_commands.add_parser("set", help="Add or rotate a credential without displaying it")
@@ -584,6 +678,85 @@ def _settings_main(args):
     return 0
 
 
+def _verify_text(report):
+    lines = [f"Home checks (offline): {report['status']}"]
+    for status in ("failed", "needs-review"):
+        for finding in report["findings"]:
+            if finding["status"] == status:
+                lines.append(f"{status}: {finding['consequence']} {finding['next_action']}")
+    if report["selected_runtime"]:
+        lines.append(f"Selected runtime: {report['selected_runtime']} (execution not tested)")
+    migration = report.get("openclaw_migration")
+    if migration is not None:
+        if migration["status"] == "unavailable":
+            lines.append("OpenClaw import history: could not be checked.")
+        else:
+            files = ", ".join(migration["imported_documents"]) or "none"
+            lines.append(f"OpenClaw import history: copied documents: {files}")
+            lines.append(migration["next_action"])
+            omitted = ", ".join(item.replace("-", " ") for item in migration["not_transferred"])
+            lines.append(f"Not transferred at import: {omitted}")
+    probe = report.get("version_probe")
+    if probe is not None:
+        lines.append("Version probes (--version only; not live qualification):")
+        for result in probe["results"]:
+            version = f" {result['installed_version']}" if result["installed_version"] else ""
+            reason = f" ({result['reason']})" if result.get("reason") else ""
+            lines.append(f"  {result['runtime']}{version}: {result['status']}{reason}")
+    labels = ", ".join(item.replace("-", " ") for item in report["not_verified"])
+    lines.append(f"Not tested: {labels}")
+    return "\n".join(lines)
+
+
+def _run_native(client, project, extra):
+    previous = None
+    dispositions = {}
+    try:
+        if project is not None:
+            # A directory handle can restore even an unlinked cwd on launch failure.
+            directory_access = getattr(os, "O_SEARCH", getattr(os, "O_PATH", os.O_RDONLY))
+            try:
+                previous = os.open(".", directory_access | os.O_DIRECTORY)
+            except OSError:
+                # Restoration is best effort if the caller cannot open its cwd.
+                pass
+            try:
+                os.chdir(project.expanduser())
+                cwd = os.getcwd()
+            except (OSError, RuntimeError) as exc:
+                print(f"soulsteads: cannot enter native project: {exc}", file=sys.stderr)
+                return 1
+        # Python ignores these signals on startup. Give the native process the
+        # same defaults subprocess would restore, while keeping terminal ownership.
+        for name in ("SIGPIPE", "SIGXFZ", "SIGXFSZ"):
+            sig = getattr(signal, name, None)
+            if sig is not None and signal.getsignal(sig) == signal.SIG_IGN:
+                dispositions[sig] = signal.signal(sig, signal.SIG_DFL)
+        argv = [client, *extra]
+        if project is None:
+            os.execvp(client, argv)
+        else:
+            os.execvpe(client, argv, {**os.environ, "PWD": cwd})
+    except FileNotFoundError:
+        print(f"soulsteads: cannot find or start native client {client} on PATH", file=sys.stderr)
+        return 127
+    except OSError as exc:
+        print(f"soulsteads: cannot start native client {client}: {exc.strerror}", file=sys.stderr)
+        return 126
+    finally:
+        try:
+            for sig, disposition in dispositions.items():
+                signal.signal(sig, disposition)
+        finally:
+            if previous is not None:
+                try:
+                    os.fchdir(previous)
+                except OSError:
+                    pass
+                finally:
+                    os.close(previous)
+
+
 def main(argv=None):
     raw = list(sys.argv[1:] if argv is None else argv)
     extra = []
@@ -592,8 +765,10 @@ def main(argv=None):
         raw, extra = raw[:separator], raw[separator + 1 :]
     command_parser = parser()
     args = command_parser.parse_args(raw)
-    if extra and args.command != "run":
-        command_parser.error("runtime arguments after -- are only supported by run")
+    if extra and args.command not in {"run", "run-native"}:
+        command_parser.error("runtime arguments after -- are only supported by run and run-native")
+    if args.command == "run-native":
+        return _run_native(args.client, args.project, extra)
     from . import core
 
     try:
@@ -616,18 +791,26 @@ def main(argv=None):
         if args.command == "settings":
             return _settings_main(args)
         if args.command == "import-hermes":
-            from .hermes_import import import_profile, inspect_source
+            from .hermes_import import import_profile, inspect_source, review_import
 
+            if args.preview_link and args.profile is None:
+                raise core.HomeError("link preview requires an explicit --profile")
+            if args.preview_link and (args.path or args.include_secrets or args.allow_partial):
+                raise core.HomeError("link preview cannot use import destination, secret, or partial import options")
+            profile = args.profile if args.profile is not None else "default"
             options = {
                 "workspace": args.workspace,
                 "platform": args.platform,
                 "include_secrets": args.include_secrets,
             }
-            if args.apply:
-                report = import_profile(
+            if args.apply or args.apply_reviewed is not None or args.review:
+                if args.apply_reviewed is not None:
+                    options["reviewed_plan"] = args.apply_reviewed
+                operation = review_import if args.review else import_profile
+                report = operation(
                     args.name,
                     args.source,
-                    args.profile,
+                    profile,
                     args.runtime,
                     path=args.path,
                     base=args.agents_dir,
@@ -636,9 +819,58 @@ def main(argv=None):
                 )
             else:
                 report = inspect_source(
-                    args.name, args.source, args.profile, args.runtime, **options
+                    args.name, args.source, profile, args.runtime,
+                    preview_link=args.preview_link, **options,
                 )
             print(json.dumps(report, indent=2))
+            if args.preview_link and report["link"]["blocking_capabilities"]:
+                return 1
+        elif args.command == "run-hermes":
+            from .hermes_launch import TerminalTermination, launch, review
+
+            if args.app_server and (args.session or args.prompt_file is not None or args.json_events):
+                raise core.HomeError("app-server mode uses native stdio and cannot take terminal or task options")
+            if args.prompt_file and not args.launch:
+                raise core.HomeError("prompt file requires an approved one-shot launch")
+            if args.json_events and not (args.launch or args.session):
+                raise core.HomeError("JSON events require an approved launch or terminal session")
+            select = partial(
+                review, args.name, args.source, args.profile, args.workspace, args.codex_home,
+                model=args.model, include_memory=args.include_memory,
+                mcp_config=args.mcp_config, deny_read=args.deny_read,
+                use_https_proxy=args.use_https_proxy,
+                restriction=args.restriction, additional_write_root=args.additional_write_root,
+                app_server=args.app_server,
+            )
+            if args.session:
+                from .hermes_session import run_session
+
+                return run_session(
+                    select,
+                    {
+                        "profile": args.profile,
+                        "source": str(args.source),
+                        "workspace": str(args.workspace),
+                        "account_reference": str(args.codex_home),
+                        "model": args.model,
+                        "restriction": args.restriction,
+                        "additional_write_root": (
+                            str(args.additional_write_root) if args.additional_write_root is not None else None
+                        ),
+                    },
+                    json_events=args.json_events,
+                )
+            plan = select()
+            if args.launch:
+                try:
+                    return launch(
+                        plan, args.launch, prompt_file=args.prompt_file, json_events=args.json_events,
+                    )
+                except TerminalTermination as exc:
+                    return exc.status
+            report, _ = plan
+            print(json.dumps(report, indent=2))
+            return int(bool(report["link"]["blocking_capabilities"]))
         elif args.command == "import-openclaw":
             from .openclaw_import import import_workspace, inspect_workspace
 
@@ -650,6 +882,22 @@ def main(argv=None):
                 )
             else:
                 report = inspect_workspace(*selection, **options)
+            print(json.dumps(report, indent=2))
+        elif args.command == "sync":
+            from .source_sync import sync_home
+
+            is_hermes = args.source_kind == "hermes"
+            report = sync_home(
+                agent_path(args.agent, args.agents_dir),
+                args.source_kind,
+                args.source if is_hermes else args.workspace,
+                workspace=args.workspace if is_hermes else None,
+                profile=args.profile if is_hermes else "default",
+                files=args.file,
+                include_memory=args.include_memory,
+                skills=args.skill,
+                apply=args.apply,
+            )
             print(json.dumps(report, indent=2))
         elif args.command == "memory-hook":
             from .memory_hooks import main as memory_hook
@@ -663,9 +911,11 @@ def main(argv=None):
             from .verification import verify_home
 
             report = verify_home(
-                agent_path(args.agent, args.agents_dir), args.probe_versions
+                agent_path(args.agent, args.agents_dir),
+                args.probe_versions,
+                check_credentials=not args.no_credential_check,
             )
-            print(json.dumps(report, indent=2))
+            print(_verify_text(report) if args.format == "text" else json.dumps(report, indent=2))
             return 1 if report["status"] == "failed" else 0
         elif args.command == "create":
             print(
@@ -887,6 +1137,8 @@ def main(argv=None):
                     draft = skill_drafts.show(home, args.draft_id)
                 elif args.skill_command == "apply":
                     draft = skill_drafts.apply(home, args.draft_id)
+                elif args.skill_command == "reject":
+                    draft = skill_drafts.reject(home, args.draft_id)
                 else:
                     draft = skill_drafts.undo(home, args.draft_id)
                 print(json.dumps(draft, indent=2))

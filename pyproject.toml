@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "soulsteads"
-version = "0.2.0"
+version = "0.3.0"
 description = "Portable agent definitions mapped to native harness configuration"
 requires-python = ">=3.11"
 readme = "README.md"
@@ -28,4 +28,11 @@ soulsteads = [
     "assets/opencode-v2/*.mjs",
     "assets/opencode-v2/package.json",
     "assets/opencode-v2/*/index.js",
+    "assets/native-plugins/.agents/plugins/marketplace.json",
+    "assets/native-plugins/plugins/*/.claude-plugin/plugin.json",
+    "assets/native-plugins/plugins/*/.codex-plugin/plugin.json",
+    "assets/native-plugins/plugins/*/package.json",
+    "assets/native-plugins/plugins/*/index.js",
+    "assets/native-plugins/plugins/*/skills/*/SKILL.md",
+    "assets/native-plugins/plugins/*/skills/*/agents/openai.yaml",
 ]

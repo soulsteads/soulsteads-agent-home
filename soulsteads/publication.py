@@ -86,9 +86,17 @@ def cooperative_lock(root_fd):
         os.close(git_fd)
 
 
-def publish_file(parent_fd, name, text, *, expected=None):
-    """Stage/fsync bytes, then atomically create absent or replace checked leaf."""
-    data = text.encode("utf-8")
+def publish_file(parent_fd, name, text, *, expected=None, on_published=None):
+    """Stage UTF-8 text, then atomically create or replace the checked leaf."""
+    return publish_bytes(
+        parent_fd, name, text.encode("utf-8"), expected=expected, on_published=on_published
+    )
+
+
+def publish_bytes(parent_fd, name, data, *, expected=None, mode=0o600, on_published=None):
+    """Publish bytes, notifying the caller with the installed inode before verification."""
+    if mode not in (0o600, 0o700):
+        raise HomeError("invalid private publication mode")
     temporary = f".{name}.{secrets.token_hex(16)}.tmp"
     descriptor = -1
     staged_inode = None
@@ -102,10 +110,13 @@ def publish_file(parent_fd, name, text, *, expected=None):
         )
         created = os.fstat(descriptor)
         staged_inode = (created.st_dev, created.st_ino)
-        os.fchmod(descriptor, 0o600)
+        os.fchmod(descriptor, mode)
         offset = 0
         while offset < len(data):
-            offset += os.write(descriptor, data[offset:])
+            written = os.write(descriptor, data[offset:])
+            if written <= 0:
+                raise HomeError("short write while staging native file")
+            offset += written
         os.fsync(descriptor)
         staged = os.fstat(descriptor)
         staged_identity = _identity(staged)
@@ -114,6 +125,7 @@ def publish_file(parent_fd, name, text, *, expected=None):
             not stat.S_ISREG(staged.st_mode)
             or staged.st_uid != os.getuid()
             or staged.st_nlink != 1
+            or stat.S_IMODE(staged.st_mode) != mode
             or staged.st_size != len(data)
         ):
             raise HomeError("unsafe staged native file")
@@ -132,8 +144,6 @@ def publish_file(parent_fd, name, text, *, expected=None):
                 dst_dir_fd=parent_fd,
                 follow_symlinks=False,
             )
-            destination_changed = True
-            os.unlink(temporary, dir_fd=parent_fd)
         else:
             current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
             if (
@@ -143,7 +153,11 @@ def publish_file(parent_fd, name, text, *, expected=None):
             ):
                 raise HomeError("native destination changed after preflight")
             os.replace(temporary, name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd)
-            destination_changed = True
+        destination_changed = True
+        if on_published is not None:
+            on_published(staged)
+        if expected is None:
+            os.unlink(temporary, dir_fd=parent_fd)
         os.fsync(parent_fd)
         published = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
         if (
@@ -151,6 +165,7 @@ def publish_file(parent_fd, name, text, *, expected=None):
             or published.st_uid != os.getuid()
             or not stat.S_ISREG(published.st_mode)
             or published.st_nlink != 1
+            or stat.S_IMODE(published.st_mode) != mode
             or published.st_size != len(data)
         ):
             raise HomeError(

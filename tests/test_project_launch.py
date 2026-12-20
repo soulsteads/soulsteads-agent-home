@@ -52,6 +52,35 @@ class ProjectLaunchTests(unittest.TestCase):
         self.assertEqual(plan["argv"][-1], "--no-session")
         self.assertEqual(plan["env"], {})
 
+    def test_pi_mcp_management_dispatches_before_prompt_context(self):
+        from soulsteads.launch import prepare_launch
+
+        plan = prepare_launch(
+            self.home, "pi", self.project, extra=("mcp", "list", "--json")
+        )
+
+        self.assertEqual(plan["cwd"], str(self.project))
+        self.assertEqual(plan["argv"], ["pi", "mcp", "list", "--json"])
+        self.assertEqual(plan["env"], {})
+        self.assertFalse(isinstance(plan, ResourceLaunch))
+
+    def test_pi_mcp_preview_reports_no_home_context(self):
+        from soulsteads.launch import prepare_launch
+
+        plan = prepare_launch(
+            self.home,
+            "pi",
+            self.project,
+            extra=("mcp", "--help"),
+            preview=True,
+        )
+
+        self.assertTrue(plan["preview"])
+        self.assertEqual(plan["cwd"], str(self.project))
+        self.assertEqual(plan["extra"], ["mcp", "--help"])
+        self.assertEqual(plan["resource_inputs"], {"instructions": [], "skills": []})
+        self.assertIn("native management", " ".join(plan["limits"]).lower())
+
     def test_codex_uses_native_project_root(self):
         from soulsteads.launch import prepare_launch
 

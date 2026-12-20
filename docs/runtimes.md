@@ -1,5 +1,7 @@
 # Native harness configuration
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Agent Home prepares files. The selected harness owns the agent loop, sessions,
 tools, permissions, approvals and integrations. There is no Soulsteads prompt
 interceptor, memory daemon or required launcher. Global harness configuration and
@@ -48,6 +50,26 @@ target names, document contents or connection values.
 
 ## Direct launch and refresh
 
+Use `soulsteads run-native CLIENT` with `codex`, `opencode` or `pi` to start
+the executable on your `PATH` from your current shell. You can also run the
+client's executable directly. `--project DIR` sets the client's working
+directory, and arguments after `--` go to the client in order. To find the
+client's own resume and configuration options, pass its `--help` after `--`.
+
+Agent Home starts that process in your terminal with your shell environment.
+The client selects its account, provider, model, session history, plugins,
+skills and project instructions through its usual configuration. To resume,
+select the exact session in that same native client and state location. The
+client determines what happens when a session is missing. Where a required
+account or session is unavailable, resolve it in the native client before
+continuing. An unavailable executable produces a launch error.
+
+To apply a selected agent definition, use a managed launch. `run HOME` uses an
+existing Agent Home, while `run-hermes` reviews a selected Hermes profile for
+native Codex. Both require explicit selection. See
+[separate-project launch](#separate-project-launch) and the
+[linked Hermes terminal guide](hermes-import.md#keep-one-link-active-in-your-terminal).
+
 New Homes contain native files for all four harnesses. `--runtime` selects only the
 launch default; changing it does not remove another harness's configuration.
 
@@ -64,8 +86,10 @@ implicitly carry this Home's identity. Project access and trust belong to the
 harness; Agent Home never grants trust or changes approval/sandbox policy.
 
 Use `soulsteads run helper --project /path/to/project` to explicitly select Home
-identity and skill guidance in a separate repository. Home MCP/provider settings
-are not forwarded. See [separate-project launch](#separate-project-launch) and
+identity and skill guidance in a separate repository. The launcher does not copy
+the Home's native settings files. For Codex, [canonical shared settings](shared-settings.md#native-loading-and-qualification)
+are passed as explicit per-process overrides and can take precedence over the
+project's model, provider or MCP settings. See [separate-project launch](#separate-project-launch) and
 [current native acceptance](native-acceptance.md) for the per-harness mechanisms,
 versioned qualification and limits.
 
@@ -101,6 +125,17 @@ or use a harness's documented reload facility. Resume/compaction behavior must b
 qualified separately; old sessions are not portable between harnesses.
 
 ## Instructions and skills
+
+The Linux Hermes selection launcher uses Codex CLI 0.179.0 with a private
+account directory, developer instructions, native skill discovery and a
+named filesystem and network permission profile. The launch modes and
+settings are version-specific. The reviewed app-server mode uses
+`codex app-server --strict-config --listen stdio://` with the native
+JSON-RPC lifecycle. See [review and run an explicit Hermes
+selection](hermes-import.md#review-and-run-an-explicit-hermes-selection-in-codex),
+the [Codex app-server protocol](https://developers.openai.com/codex/app-server/),
+the [Codex 0.179.0 configuration schema](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/config.schema.json),
+and [named permission profiles](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/config/permissions.rs).
 
 - **OpenCode:** root `opencode.json` includes `SOUL.md`, `USER.md` and `MEMORY.md`
   with its native `instructions` list; `AGENTS.md` is discovered normally.
@@ -438,9 +473,11 @@ by `verify` and `capabilities`. No ordinary test accesses a real memory bank.
 storage, skill metadata, and safe aliases without launching a harness or fixing
 files. It reports each adapter's paths and loading mechanism, required native
 trust/reload actions, and an **unverified** runtime version; by default it does
-not probe or install a harness (see the opt-in probe below). Configured memory always retains a separate qualification
-finding. A missing credential is actionable, but a present variable is not proof
-of valid authorization, server availability, correct bank, or native approval.
+not probe or install a harness (see the opt-in probe below). With Hindsight
+configured, it checks whether the named environment variable is set. Use
+`soulsteads verify --no-credential-check helper` to omit that check and finding
+without skipping structural or memory qualification findings. A set variable
+does not prove authorization, server availability, bank identity, or approval.
 `needs-review` is not activation proof. Generated files cannot guarantee that a
 model follows instructions or chooses a skill.
 
@@ -586,6 +623,19 @@ qualification. Older clients without those events cannot provide this automation
 
 `soulsteads run helper --project /path/to/project` selects a separate working
 repository while carrying the selected Home's identity and skill guidance.
+
+For OpenCode, a separate-project launch uses the last generated identity bundle,
+not the current `SOUL.md`, `USER.md`, or `MEMORY.md` directly. After editing any
+of those canonical files, sync the Home before starting a fresh project session:
+
+```sh
+soulsteads config helper --sync
+soulsteads run helper --project /path/to/project
+```
+
+Without sync, a fresh project session can still receive the older identity bundle.
+Launching does not rewrite the bundle or the project's configuration.
+
 `prepare_launch(home, runtime, project, extra=())` returns the native arguments,
 child environment and project working directory; extra arguments stay literal.
 For OpenCode/Pi it returns an explicit resource lease: keep the returned object
@@ -626,6 +676,11 @@ here. Dry-run output always redacts their inline Home text.
   Home pathnames. An existing inline configuration
   retains its unrelated model/provider/permission fields, instruction paths,
   skill paths and skill URLs. Native discovery does not prove skill activation.
+- **Pi native MCP management:** when the first argument after `--` is `mcp`,
+  project launch dispatches `pi mcp …` directly from the selected project cwd,
+  without Home prompt or skill flags. Pi therefore reads or updates its native
+  project/global MCP configuration and authentication under its own rules. Other
+  Pi project launches retain the private resource lease and Home prompt context.
 
 Codex/Claude inline context is bounded to avoid silently dropping Home content
 or exceeding command-line limits. Oversized context is refused. These mechanisms
@@ -636,6 +691,22 @@ model/provider/MCP settings and any explicitly requested supported permission
 through native CLI overrides; see [shared settings](shared-settings.md).
 
 ### Qualification and limits
+
+For separate-project OpenCode launches that rely on Home identity and memory,
+use the tested OpenCode 2.6.4. In a synthetic task, all seven main requests
+included the configured Home identity and approved memory, and the native
+client called the approved MCP tool. OpenCode 2.0.23 omitted the configured
+identity and memory from all ten main tool-bearing requests in the
+corresponding trial. It completed the task after reading the leased files
+separately. The Home dry run previews the inputs it prepares. Confirm the
+installed version and what reaches a main request. [OpenCode 2.6.4 release](https://github.com/anomalyco/opencode/releases/tag/v2.6.4)
+
+Pi 1.8.0 used the leased Home skill with its default project trust state in a
+separate-project trial. After the owner gave native approval for that project
+with `--approve`, Pi used the same-named project skill and read that skill's
+supporting file. Review the project's native resources before granting Pi
+approval, then verify which skill and supporting file Pi uses in a fresh
+session.
 
 The focused project tests exercise deterministic arguments, environment handling,
 context markers, no-shell behavior and unchanged Home/project state. Independent native request
@@ -656,6 +727,7 @@ and confirm what the selected native harness loads before using private content.
 
 Official native references:
 
+- Pi [MCP management](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md).
 - Codex [configuration](https://developers.openai.com/codex/config-reference/)
   and [CLI](https://developers.openai.com/codex/cli/reference).
 - Claude Code [CLI](https://code.claude.com/docs/en/cli-reference)

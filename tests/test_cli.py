@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from soulsteads import __version__
+
 ROOT = Path(__file__).resolve().parents[1]
 TEMP_ROOT = Path(tempfile.gettempdir()).resolve()
 
@@ -21,6 +23,12 @@ class CLITests(unittest.TestCase):
             capture_output=True,
         )
 
+    def test_version_does_not_require_a_command_or_home(self):
+        result = self.invoke("--version")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"soulsteads {__version__}\n")
+        self.assertEqual(result.stderr, "")
+
     def test_help_lists_supported_operations(self):
         result = self.invoke("--help")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -28,7 +36,7 @@ class CLITests(unittest.TestCase):
             self.assertIn(command, result.stdout)
 
     @unittest.skipUnless(
-        sys.platform == "linux", "Atomic import publication requires Linux"
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
     )
     def test_import_hermes_inspect_apply_and_dry_run(self):
         with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as tmp:
@@ -62,6 +70,46 @@ class CLITests(unittest.TestCase):
             repeated = self.invoke(*arguments, "--apply")
             self.assertEqual(repeated.returncode, 1)
             self.assertNotIn("Traceback", repeated.stderr)
+
+    @unittest.skipUnless(
+        sys.platform in {"linux", "darwin"}, "Atomic import publication requires Linux or macOS"
+    )
+    def test_import_hermes_config_aliases_inspect_and_apply(self):
+        with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as tmp:
+            source = Path(tmp) / "source"
+            source.mkdir(mode=0o700)
+            raw = (
+                b"defaults: &defaults\n"
+                b"  disabled: []\n"
+                b"skills:\n"
+                b"  <<: *defaults\n"
+                b"model: &disabled false\n"
+                b"model-copy: *disabled\n"
+            )
+            (source / "config.yaml").write_bytes(raw)
+            destination = Path(tmp) / "imported"
+            arguments = (
+                "import-hermes",
+                "helper",
+                "--source",
+                str(source),
+                "--profile",
+                "default",
+                "--runtime",
+                "pi",
+                "--path",
+                str(destination),
+            )
+            inspected = self.invoke(*arguments)
+            self.assertEqual(inspected.returncode, 0, inspected.stderr)
+            self.assertEqual(json.loads(inspected.stdout)["status"], "inspected")
+            self.assertFalse(destination.exists())
+            applied = self.invoke(*arguments, "--allow-partial", "--apply")
+            self.assertEqual(applied.returncode, 0, applied.stderr)
+            self.assertEqual(json.loads(applied.stdout)["status"], "imported")
+            self.assertEqual(
+                (destination / ".runtime/hermes/config.yaml").read_bytes(), raw
+            )
 
     def test_without_yaml_ordinary_create_works_and_import_is_actionable(self):
         with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as tmp:

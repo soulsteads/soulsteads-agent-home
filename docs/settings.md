@@ -1,5 +1,7 @@
 # Native harness settings
 
+**[Agent Home](../README.md)**  /  [All guides](guide.md)
+
 Agent Home manages **Home-local native configuration**, not a parallel settings
 database. Codex, maintained Pi, Claude Code and OpenCode remain responsible for
 loading configuration, authentication, permissions, sessions and model behavior.
@@ -80,7 +82,8 @@ soulsteads settings inspect --home /path/to/home --runtime claude \
 For example, Pi user settings are found at `.pi/agent/settings.json` beneath it;
 OpenCode uses `.config/opencode/`. Claude project-local settings are also
 reported. External documents are read-only and are not copied into the Home.
-Project mode does not treat Home model/provider settings as an active layer.
+This inspection does not treat the Home's native model/provider settings file as
+an active project layer. It does not simulate the Codex launcher overrides below.
 
 The report includes files, static values, active scope and provenance. `source`
 identifies a contributing layer; `sources` records multiple contributors for
@@ -125,8 +128,9 @@ operator's responsibility to validate against the installed harness.
 
 Saved plans are JSON receipts bound to the Home, manifest and native source
 snapshots. Applying revalidates those snapshots, rebuilds the proposed changes
-and refuses stale or altered receipts. Plans and profiles are published as
-private mode-0600 files without overwriting an existing output. Native documents
+and refuses stale or altered receipts. If the Home, manifest or native files
+changed, create and review a new plan before applying. Plans and profiles are
+published as private mode-0600 files without overwriting an existing output. Native documents
 are limited to 1 MiB; plan/profile transfers are limited to 8 MiB.
 
 Writes use the existing checked-directory, lock and publication helpers. A batch
@@ -190,17 +194,26 @@ portable. Import previews by default and reuses the normal validation and apply
 path. Redaction placeholders are not configuration values and are refused.
 Profiles are runtime-specific; there is no claim of automatic translation from
 one harness's settings or permission semantics into another's.
-MCP imports update individual portable server entries and preserve destination
-Hindsight wiring and unrelated servers. Other imported object values replace
-the corresponding property; review their preview rather than assuming a deep
-merge of every native object.
+MCP imports update individual portable server entries, including OpenCode v2
+entries under `mcp.servers`, and preserve unrelated destination servers. Exports
+omit generated Claude memory hooks and the generated Codex hooks flag; imports
+preserve destination-managed Claude groups and update Codex feature entries
+individually. Other imported object values replace the corresponding property
+when their value differs. Review the preview rather than assuming a deep merge.
+Change shared-owned settings with `soulsteads config --shared-json`, not through
+the native settings editor.
 
 ## Separate projects
 
 `run --project` carries Home identity and skill guidance through native per-run
 inputs without moving native authentication/session directories or writing the
-project's configuration. It deliberately does **not** copy Home model/provider,
-MCP or permission policy into the project. See [runtimes](runtimes.md) and
+project's configuration. Native-only Home model/provider, MCP and permission
+settings are not copied into the project. For Codex, values set through
+`config --shared-json` are different: the managed launcher passes supported
+shared settings as native `--config` arguments. A shared `model` can therefore
+override the project's model for that process. A model set only through the
+native Home settings editor is not passed this way. See
+[shared settings](shared-settings.md#native-loading-and-qualification), [runtimes](runtimes.md) and
 [native acceptance](native-acceptance.md) for mechanisms, versioned evidence and
 limits. Start a fresh native session after settings changes unless you have
 separately qualified that harness's live-reload behavior.

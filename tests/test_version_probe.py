@@ -94,7 +94,7 @@ class VersionProbeTests(unittest.TestCase):
 
     def test_timeout_kills_process_group(self):
         marker = self.root / "child-survived"
-        self.stub("pi", f"echo 1.4.0; (/usr/bin/sleep 2; /usr/bin/touch '{marker}') & /usr/bin/sleep 30")
+        self.stub("pi", f"echo 1.4.0; (/bin/sleep 2; /usr/bin/touch '{marker}') & /bin/sleep 30")
         with mock.patch.object(version_probe, "TIMEOUT_SECONDS", 0.5):
             started = time.monotonic()
             result = self.status("pi")
