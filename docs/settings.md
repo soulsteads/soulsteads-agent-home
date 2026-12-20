@@ -128,8 +128,9 @@ operator's responsibility to validate against the installed harness.
 
 Saved plans are JSON receipts bound to the Home, manifest and native source
 snapshots. Applying revalidates those snapshots, rebuilds the proposed changes
-and refuses stale or altered receipts. Plans and profiles are published as
-private mode-0600 files without overwriting an existing output. Native documents
+and refuses stale or altered receipts. If the Home, manifest or native files
+changed, create and review a new plan before applying. Plans and profiles are
+published as private mode-0600 files without overwriting an existing output. Native documents
 are limited to 1 MiB; plan/profile transfers are limited to 8 MiB.
 
 Writes use the existing checked-directory, lock and publication helpers. A batch
