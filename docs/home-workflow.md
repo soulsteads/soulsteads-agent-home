@@ -83,9 +83,50 @@ soulsteads revert helper COMMIT_ID
 
 Without `-m`, `commit` creates a local message from the changed-file count. It needs no network or AI service and does not put file contents or names in that message. An explicit blank message is rejected. No safe changes means no new commit.
 
-`revert` accepts a hexadecimal ancestor commit ID, requires a clean Home, and creates a **new commit** restoring the old tracked contents. It does not reset history, run `git clean`, delete untracked files, or restore ignored workspace output, `.env` files, native sessions, caches, credentials, or external services. Keep private backups and recover those separate states with their owning tools.
+With the current source CLI, include selected workspace outputs in local history
+by naming each file relative to the Home:
 
-Tracked content is not scanned for secrets. Do not put secrets in canonical Markdown, skills, or runtime configuration. Ignoring a file does not encrypt it.
+```sh
+soulsteads commit helper -m "Keep the deliverables" \
+  --workspace-file 'workspace/reports/project notes.md' \
+  --workspace-file workspace/reports/summary.txt
+```
+
+Choose individual files up to 64 MiB. Repeat the option to record later edits or
+deletions. Unselected files stay outside the commit, including edits to
+previously tracked workspace files. This works with existing Homes without
+changing their ignore rules. Home records the selected bytes without Git clean
+filters. It rejects links, special files, paths inside nested repositories, and
+common credential and runtime-state paths.
+
+If an editor changes a selected file while Home stages and validates it, Home
+refuses the operation and preserves the existing Git staging and the editor’s
+current contents. A save after that validation remains in the worktree. Home
+can commit the already staged version. Review the file and select it again to
+record the later edit. If Git changes the branch or its tip during the
+operation, review `git status` and `git log -1` before retrying. Workspace
+selection requires Git to support the reference transaction check. Finish a
+Git merge, cherry-pick, revert, or rebase before using `--workspace-file`.
+The managed-only commit path remains available for compatible operations.
+If Git reports an error after recording the commit, inspect its reported
+commit ID and `git status` before you try again.
+
+`soulsteads revert` accepts a hexadecimal ancestor commit ID, requires a clean
+Home, and creates a new commit restoring managed Home files. Workspace files
+stay at their current versions even when tracked. Use Git from the Home root to
+inspect a tracked workspace revision:
+
+```sh
+git show 'COMMIT_ID:workspace/reports/summary.txt'
+```
+
+To restore it in place, save your current output first and run
+`git restore --source=COMMIT_ID -- workspace/reports/summary.txt`. This replaces
+the worktree file. Review the restored bytes and commit them explicitly if you
+want that version in Home’s history.
+
+Review contents before tracking them. Git history retains earlier versions
+after deletion, and ignore rules do not encrypt credentials or runtime state.
 
 ## Install and improve skills
 

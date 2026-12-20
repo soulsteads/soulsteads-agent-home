@@ -69,7 +69,7 @@ To use the quickstart release, call its original launcher, usually
 - `SOUL.md`: an editable starting point for your agent’s identity and behavior.
 - `AGENTS.md`: instructions that tell the agent what to read and how to work.
 - `MEMORY.md`: a blank notebook for things you want the agent to remember across sessions.
-- `workspace/`: a place for task inputs and outputs without tracking those files in Git.
+- `workspace/`: a place for task inputs and outputs. The source CLI can [track selected files](docs/home-workflow.md#track-and-restore) in local Git history.
 - `skills/`: one shared place for skills, with optional starter skills.
 - `soulsteads.json`: the Home’s name, default agent tool, and settings bookkeeping.
 - `LEARNING.md`: tells the agent whether to suggest or make skill changes. Learning starts off.

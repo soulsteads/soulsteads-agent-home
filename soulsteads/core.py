@@ -6,10 +6,13 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import stat
 import subprocess
-from collections.abc import Callable
+import tempfile
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Final
 
@@ -21,6 +24,8 @@ class HomeError(Exception):
 _NAME: Final = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _PERSONA_FILES: Final = ("USER.md", "SOUL.md", "AGENTS.md", "MEMORY.md")
 _SECRET_NAMES: Final = {".env", "credentials", "credential", "secrets", "secret"}
+_MAX_WORKSPACE_FILE: Final = 64 * 1024 * 1024
+_WorkspaceFile = tuple[list[tuple[int, int, int, int]], os.stat_result | None, int | None]
 
 
 def _error(message: str) -> None:
@@ -74,14 +79,18 @@ def _render(runtime: str) -> dict[str, str]:
 
 
 def _git(
-    home: Path, *args: str, check: bool = True, text: bool = True
+    home: Path, *args: str, check: bool = True, text: bool = True,
+    index: Path | None = None, input: bytes | None = None,
 ) -> subprocess.CompletedProcess:
     environment = os.environ.copy()
     for key in list(environment):
         if key.startswith("GIT_"):
             environment.pop(key)
+    if index is not None:
+        environment["GIT_INDEX_FILE"] = str(index)
     result = subprocess.run(
         ["git", "-C", str(home), "-c", "core.hooksPath=/dev/null", *args],
+        input=input,
         text=text,
         capture_output=True,
         check=False,
@@ -93,6 +102,13 @@ def _git(
             stderr = stderr.decode("utf-8", "replace")
         raise HomeError(stderr.strip() or "Git command failed")
     return result
+
+
+def _git_bytes(
+    home: Path, *args: str, check: bool = True, index: Path | None = None,
+    input: bytes | None = None,
+) -> subprocess.CompletedProcess[bytes]:
+    return _git(home, *args, check=check, text=False, index=index, input=input)
 
 
 def _check_name(name: str) -> None:
@@ -225,7 +241,29 @@ def _nonportable_skill_entry(name: str) -> bool:
     )
 
 
+def _workspace_file_path(path: str) -> bool:
+    """Recognize a canonical, non-private workspace path, without filesystem I/O."""
+    if not isinstance(path, str) or not path.startswith("workspace/"):
+        return False
+    parts = path.split("/")
+    return (
+        not any(part in {"", ".", ".."} for part in parts)
+        and not any(ord(char) < 32 or ord(char) == 127 or char == "\\" for char in path)
+        and not _secret_path(Path(path))
+        and not any(
+            part.lower().startswith(("credentials", "secrets"))
+            or part.lower() in {
+                ".git", ".gitmodules", ".gitattributes", ".runtime", ".cache",
+                "sessions", ".claude", ".codex", ".opencode", ".pi", ".agents",
+            }
+            for part in parts[1:]
+        )
+    )
+
+
 def _allowed_path(path: str) -> bool:
+    if path.startswith("workspace/"):
+        return False
     candidate = _safe_relative(path)
     if _secret_path(candidate):
         return False
@@ -243,7 +281,7 @@ def _allowed_path(path: str) -> bool:
             *_PERSONA_FILES,
             "soulsteads.json",
             ".gitignore",
-            "workspace/.gitkeep",
+
             ".mcp.json",
             ".pi/mcp.json",
             "LEARNING.md",
@@ -255,6 +293,7 @@ def _allowed_path(path: str) -> bool:
             *SKILL_LINKS,
         }
         or candidate.parts[0] == "skills"
+
     )
 
 
@@ -274,33 +313,367 @@ def _assert_no_worktree_hardlinks(home: Path) -> None:
             _error(f"hardlinked worktree file is not allowed: {entry}")
 
 
-def commit(home: Path, message: str | None = None) -> str:
-    """Explicitly commit only the narrow, safe identity allowlist."""
+def _open_workspace_file(home: Path, path: str, lifetime: ExitStack) -> _WorkspaceFile:
+    """Bind the lexical Home-to-leaf chain, including a tracked deletion's absence."""
+    from .hermes_import import _open_dir
+    from .publication import _identity
+
+    parts = path.split("/")
+    try:
+        with ExitStack() as dirs:
+            directory, chain = _open_dir(home)
+            dirs.callback(os.close, directory)
+            for part in parts[:-1]:
+                try:
+                    directory = os.open(
+                        part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory
+                    )
+                except FileNotFoundError:
+                    return chain, None, None
+                dirs.callback(os.close, directory)
+                info = os.fstat(directory)
+                chain.append((info.st_dev, info.st_ino, info.st_mode, info.st_uid))
+                try:
+                    os.stat(".git", dir_fd=directory, follow_symlinks=False)
+                except FileNotFoundError:
+                    pass
+                else:
+                    _error("workspace selection crosses a nested Git repository")
+            leaf = parts[-1]
+            try:
+                info = os.stat(leaf, dir_fd=directory, follow_symlinks=False)
+            except FileNotFoundError:
+                return chain, None, None
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                _error("workspace selection must be a regular single-link file")
+            if info.st_size > _MAX_WORKSPACE_FILE:
+                _error("workspace file exceeds the 64 MiB limit")
+            fd = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            lifetime.callback(os.close, fd)
+            if _identity(os.fstat(fd)) != _identity(info):
+                _error("workspace selection changed while opening")
+            return chain, info, fd
+    except OSError as exc:
+        raise HomeError("cannot safely open workspace selection") from exc
+
+
+def _read_workspace_file(fd: int, info: os.stat_result) -> bytes:
+    from .publication import _identity
+
+    # A bounded read protects against growth after the pre-open size check.
+    with os.fdopen(os.dup(fd), "rb") as source:
+        data = source.read(info.st_size + 1)
+    if len(data) != info.st_size or _identity(os.fstat(fd)) != _identity(info):
+        _error("workspace selection changed while reading")
+    return data
+
+
+def _verify_workspace_files(home: Path, files: dict[str, _WorkspaceFile]) -> None:
+    from .publication import _identity
+
+    for path, (chain, info, fd) in files.items():
+        try:
+            with ExitStack() as binding:
+                current_chain, current, _ = _open_workspace_file(home, path, binding)
+                if current_chain == chain:
+                    if info is None and current is None:
+                        continue
+                    if (
+                        info is not None
+                        and current is not None
+                        and fd is not None
+                        and _identity(info) == _identity(current) == _identity(os.fstat(fd))
+                    ):
+                        continue
+        except HomeError as exc:
+            raise HomeError("workspace selection changed before commit") from exc
+        _error("workspace selection changed before commit")
+
+
+def _workspace_git_operation_in_progress(home: Path) -> bool:
+    git_dir = home / ".git"
+    # Git can retain REBASE_HEAD after a successful rebase. Only the rebase
+    # state directories indicate that the operation is still in progress.
+    if any(os.path.lexists(git_dir / name) for name in (
+        "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD",
+        "rebase-merge", "rebase-apply", "sequencer",
+    )):
+        return True
+
+    storage = _git(home, "config", "--local", "--get", "extensions.refStorage", check=False)
+    if storage.returncode == 1 and not storage.stderr:
+        return False
+    if storage.returncode != 0:
+        _error(storage.stderr.strip() or "cannot determine Git reference storage")
+    backend = storage.stdout.strip()
+    if backend == "files":
+        return False
+    if backend != "reftable":
+        _error("cannot determine Git reference storage")
+
+    # Reftable can put both operation refs outside the filesystem namespace.
+    # An exact lookup also prevents a same-named branch from matching.
+    for name in ("CHERRY_PICK_HEAD", "REVERT_HEAD"):
+        result = _git(home, "show-ref", "--exists", name, check=False)
+        if result.returncode == 0:
+            return True
+        if result.returncode != 2:
+            detail = result.stderr.strip() or f"Git exited with status {result.returncode}"
+            _error(f"cannot check Git operation state for {name}: {detail}")
+    return False
+
+
+def _require_idle_workspace_git(home: Path) -> None:
+    if _workspace_git_operation_in_progress(home):
+        _error(
+            "workspace selection cannot run during a Git merge, cherry-pick, revert or rebase. "
+            "Finish the Git operation, then retry the workspace selection."
+        )
+
+
+@contextmanager
+def _workspace_index(home: Path) -> Iterator[Path]:
+    """Keep tentative Git staging separate while excluding writers to the real index."""
+    index = home.absolute() / ".git" / "index"
+    lock = index.with_name("index.lock")
+    try:
+        descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as exc:
+        raise HomeError("Git index is locked; finish the other Git operation and retry") from exc
+    except OSError as exc:
+        raise HomeError("cannot lock the Git index") from exc
+    try:
+        os.close(descriptor)
+        _require_idle_workspace_git(home)
+        with tempfile.TemporaryDirectory(prefix="workspace-index-", dir=index.parent) as directory:
+            temporary = Path(directory) / "index"
+            try:
+                shutil.copy2(index, temporary)
+            except FileNotFoundError:
+                _git(home, "read-tree", "--empty", index=temporary)
+            yield temporary
+            try:
+                os.replace(temporary, index)
+            except OSError as exc:
+                raise HomeError(
+                    "workspace commit completed but the index could not be installed. "
+                    "Inspect git log -1 and git status before retrying."
+                ) from exc
+    finally:
+        lock.unlink()
+
+
+def _workspace_ref_guard(
+    home: Path, index: Path, head: str, branch: str,
+) -> tuple[tuple[str, str], Path]:
+    """Require Git to prepare the commit against the original locked refs."""
+    hook = index.with_name("reference-transaction")
+    checked = index.with_name("ref-guard-checked")
+    prepared = index.with_name("ref-guard-prepared")
+    published = index.with_name("ref-guard-published")
+    hook.write_text(
+        "#!/bin/sh\n"
+        f"prepared={shlex.quote(str(prepared))}\n"
+        f"published={shlex.quote(str(published))}\n"
+        'case "$1" in\n'
+        '    committed)\n'
+        '        if [ -s "$prepared" ] && [ ! -e "$published" ]; then\n'
+        '            IFS= read -r revision < "$prepared" && printf "%s\\n" "$revision" > "$published"\n'
+        '            exit $?\n'
+        '        fi\n'
+        '        exit 0 ;;\n'
+        '    prepared) ;;\n'
+        '    *) exit 0 ;;\n'
+        'esac\n'
+        'reject() { printf "%s\\n" "Git history changed before workspace commit" >&2; exit 1; }\n'
+        f"expected_head={shlex.quote(head)}\n"
+        f"expected_branch={shlex.quote(branch)}\n"
+        f"zero={'0' * len(head)}\n"
+        # Git removes AUTO_MERGE in a separate transaction after committing HEAD.
+        'if [ -f "$published" ]; then\n'
+        '    read -r previous next ref || reject\n'
+        '    [ "$previous" = "$zero" ] && [ "$next" = "$zero" ] && [ "$ref" = AUTO_MERGE ] || reject\n'
+        '    if read -r extra; then reject; fi\n'
+        '    exit 0\n'
+        'fi\n'
+        "saw_head=\nsaw_branch=\nrevision=\n"
+        'while read -r previous next ref; do\n'
+        '    [ "$previous" = "$expected_head" ] || reject\n'
+        '    [ -z "$revision" ] || [ "$revision" = "$next" ] || reject\n'
+        '    revision=$next\n'
+        '    case "$ref" in\n'
+        '        HEAD) [ -z "$saw_head" ] || reject; saw_head=1 ;;\n'
+        '        "$expected_branch") [ -n "$expected_branch" ] && [ -z "$saw_branch" ] || reject; saw_branch=1 ;;\n'
+        '        *) reject ;;\n'
+        '    esac\n'
+        'done\n'
+        # Newer Git omits the reflog-only HEAD row for an attached branch.
+        # Read its symbolic target while Git still holds the prepared locks.
+        'if current_branch=$(git symbolic-ref --quiet HEAD </dev/null); then\n'
+        '    [ "$saw_branch" = 1 ] && [ "$current_branch" = "$expected_branch" ] || reject\n'
+        'else\n'
+        '    [ "$?" = 1 ] && [ -z "$expected_branch" ] && [ "$saw_head" = 1 ] || reject\n'
+        'fi\n'
+        # Verify-only update-ref reports a zero new object on these Git versions.
+        'if [ "$revision" != "$zero" ] && [ "$revision" != "$expected_head" ]; then\n'
+        '    printf "%s\\n" "$revision" > "$prepared" || reject\n'
+        'fi\n'
+        f": > {shlex.quote(str(checked))}\n",
+        encoding="utf-8",
+    )
+    hook.chmod(0o700)
+    options = "-c", f"core.hooksPath={index.parent}"
+    # A verify-only transaction runs the guard without writing any reference.
+    # Refuse if this Git did not run the hook instead of committing unguarded.
+    _git_bytes(
+        home, *options, "update-ref", "--stdin", index=index,
+        input=f"start\nverify HEAD {head}\nprepare\nabort\n".encode("ascii"),
+    )
+    if not checked.is_file():
+        _error("Git did not run the workspace commit guard")
+    return options, published
+
+
+def _finish_workspace_commit(
+    home: Path, index: Path, opening: str, branch: str, receipt: Path,
+    result: subprocess.CompletedProcess[str],
+) -> tuple[str, str | None]:
+    try:
+        revision = receipt.read_text(encoding="ascii").strip()
+    except FileNotFoundError:
+        if result.returncode:
+            _error(result.stderr.strip() or "Git command failed")
+        _error("Git did not confirm the workspace commit. Inspect git log -1 and git status before retrying.")
+    if len(revision) != len(opening) or not re.fullmatch(r"[0-9a-f]+", revision):
+        _error("Git returned an invalid workspace commit receipt. Inspect git log -1 and git status before retrying.")
+    current = _git(home, "rev-parse", "--verify", "HEAD", check=False)
+    symbolic = _git(home, "symbolic-ref", "--quiet", "HEAD", check=False)
+    parents = _git(home, "show", "-s", "--format=%P", revision, check=False)
+    comparison = _git(home, "diff", "--cached", "--quiet", revision, index=index, check=False)
+    if (
+        current.returncode or current.stdout.strip() != revision
+        or symbolic.returncode != (0 if branch else 1) or symbolic.stdout.strip() != branch
+        or parents.returncode or parents.stdout.strip() != opening
+        or comparison.returncode
+    ):
+        _error(
+            f"Git recorded workspace commit {revision} but its index could not be safely installed. "
+            "Inspect git log -1 and git status before retrying."
+        )
+    if result.returncode:
+        return revision, (
+            f"Git recorded workspace commit {revision} and its index was installed, "
+            "but Git reported a later failure. Inspect git status before retrying."
+        )
+    return revision, None
+
+
+def _staged_names(home: Path, index: Path | None) -> list[str]:
+    result = _git_bytes(
+        home, "diff", "--cached", "--no-renames", "--ignore-submodules=none",
+        "--name-only", "-z", index=index,
+    )
+    return os.fsdecode(result.stdout).split("\0")[:-1]
+
+
+def commit(
+    home: Path,
+    message: str | None = None,
+    *,
+    workspace_files: tuple[str, ...] | list[str] = (),
+) -> str:
+    """Commit the identity allowlist and any workspace files selected for this commit."""
     home = Path(home)
     _validate_home(home)
     if message is not None and (not isinstance(message, str) or not message.strip()):
         _error("commit message must not be empty")
-    _assert_regular_tree(home, home_links=True)
-    staged = _git(home, "diff", "--cached", "--name-only", "-z").stdout.split("\0")[:-1]
-    if any(not _allowed_path(path) for path in staged):
+    selected = set(workspace_files)
+    if any(not _workspace_file_path(path) for path in selected):
+        _error("workspace selection must be a non-private Home-relative file path")
+    with ExitStack() as lifetime:
+        files = {path: _open_workspace_file(home, path, lifetime) for path in sorted(selected)}
+        index = lifetime.enter_context(_workspace_index(home)) if files else None
+        revision, diagnostic = _commit_selected(home, message, files, index)
+    if diagnostic:
+        _error(diagnostic)
+    return revision or _git(home, "rev-parse", "HEAD").stdout.strip()
+
+
+def _commit_selected(
+    home: Path, message: str | None, files: dict[str, _WorkspaceFile], index: Path | None,
+) -> tuple[str | None, str | None]:
+    selected = files.keys()
+    original_head = _git(home, "rev-parse", "HEAD").stdout.strip() if selected else None
+    branch = ""
+    if original_head is not None:
+        symbolic = _git(home, "symbolic-ref", "--quiet", "HEAD", check=False)
+        if symbolic.returncode not in (0, 1):
+            _error("cannot identify the current Git branch")
+        branch = symbolic.stdout.strip()
+    tracked: set[str] = set()
+    if selected:
+        tracked = set(_git(
+            home, "ls-tree", "-rz", "--name-only", original_head, "--", "workspace/"
+        ).stdout.split("\0")[:-1])
+    exists = {path for path, (_, info, _) in files.items() if info is not None}
+    if selected - exists - tracked:
+        _error("workspace selection does not name an existing or tracked file")
+
+    def allowed(path: str) -> bool:
+        return path in selected or _allowed_path(path)
+
+    if any(not allowed(path) for path in _staged_names(home, index)):
         _error("index contains unsafe paths")
-    candidates = _git(
-        home, "ls-files", "--cached", "--others", "--exclude-standard", "-z"
-    ).stdout.split("\0")[:-1]
+    candidates = os.fsdecode(_git_bytes(
+        home, "ls-files", "--cached", "--others", "--exclude-standard", "-z", index=index,
+    ).stdout).split("\0")[:-1]
+    if exists and any(
+        path.startswith(file + "/") or file.startswith(path + "/")
+        for file in exists for path in tracked
+    ):
+        _error("workspace selection would replace a tracked file or directory; record deletions first")
     paths = sorted({path for path in candidates if _allowed_path(path)})
-    if not paths:
+    if not paths and not selected:
         _error("no safe agent files to commit")
-    _git(home, "add", "-A", "--", *paths)
-    staged = _git(home, "diff", "--cached", "--name-only", "-z").stdout.split("\0")[:-1]
+    index_records = []
+    zero = ""
+    if selected - exists:
+        assert original_head is not None
+        zero = "0" * len(original_head)
+    for path, (_, info, fd) in files.items():
+        if info is None:
+            mode, oid = "0", zero
+        else:
+            # Hash admitted bytes, not a pathname Git would reopen or filter.
+            assert fd is not None
+            mode = "100755" if info.st_mode & stat.S_IXUSR else "100644"
+            oid = _git_bytes(
+                home, "hash-object", "-w", "--stdin", input=_read_workspace_file(fd, info)
+            ).stdout.decode("ascii").strip()
+        index_records.append(os.fsencode(f"{mode} {oid}\t{path}\0"))
+    _verify_workspace_files(home, files)
+    if paths:
+        _git(home, "--literal-pathspecs", "add", "-A", "--", *paths, index=index)
+    if index_records:
+        _verify_workspace_files(home, files)
+        _git_bytes(home, "update-index", "-z", "--index-info", index=index, input=b"".join(index_records))
+    staged = _staged_names(home, index)
     if not staged:
         _error("no changes to commit")
-    if any(not _allowed_path(path) for path in staged):
+    if any(not allowed(path) for path in staged):
         _error("index contains unsafe paths")
     if message is None:
         noun = "file" if len(staged) == 1 else "files"
         message = f"Update agent home ({len(staged)} {noun})"
-    _git(home, "commit", "-m", message)
-    return _git(home, "rev-parse", "HEAD").stdout.strip()
+    if original_head is None:
+        _git(home, "commit", "-m", message)
+        return None, None
+    assert index is not None
+    options, published = _workspace_ref_guard(home, index, original_head, branch)
+    _verify_workspace_files(home, files)
+    _require_idle_workspace_git(home)
+    result = _git(home, *options, "commit", "-m", message, index=index, check=False)
+    return _finish_workspace_commit(home, index, original_head, branch, published, result)
 
 
 def history(home: Path) -> str:
@@ -324,6 +697,7 @@ def _apply_index_patch(home: Path, patch: bytes, *, reverse: bool = False) -> No
 
 
 def revert(home: Path, revision: str) -> str:
+    """Restore the managed Home snapshot without writing into the workspace."""
     home = Path(home)
     _validate_home(home)
     if not isinstance(revision, str) or not re.fullmatch(
@@ -341,6 +715,8 @@ def revert(home: Path, revision: str) -> str:
     for entry in tree:
         mode, _, remainder = entry.partition(" ")
         _, _, name = remainder.partition("\t")
+        if name == "workspace" or name.startswith("workspace/"):
+            continue
         from .runtimes import SKILL_LINKS
 
         if mode == "120000":
@@ -353,18 +729,21 @@ def revert(home: Path, revision: str) -> str:
             _error("historical tree contains unsupported file modes")
         if not _allowed_path(name):
             _error("historical tree contains unsafe paths")
-    changed = _git(home, "diff", "--name-only", "-z", revision, original_head).stdout.split(
-        "\0"
-    )[:-1]
-    if any(
-        not _allowed_path(name) and name != "workspace/.gitkeep" for name in changed
-    ):
+    # Exclude workspace files from both the preflight and the applied patch.
+    managed = ("--", ".", ":(top,exclude)workspace")
+    changed = _git(
+        home, "diff", "--no-renames", "--ignore-submodules=none", "--name-only", "-z",
+        revision, original_head, *managed,
+    ).stdout.split("\0")[:-1]
+    if any(not _allowed_path(name) for name in changed):
         _error("historical tree contains unsafe paths")
     if not changed:
-        _error("revision is already checked out")
-    # Keep the reverse patch in bytes. Text mode rewrites CRLF as LF, and
-    # git apply then rejects a settings file stored with Windows line endings.
-    patch = _git(home, "diff", "--binary", revision, original_head, text=False).stdout
+        _error("no managed Home changes to restore; that snapshot is already checked out")
+    # Keep the reverse patch as bytes to preserve CRLF in managed settings.
+    patch = _git_bytes(
+        home, "diff", "--binary", "--no-renames", "--no-ext-diff", "--no-textconv",
+        revision, original_head, *managed,
+    ).stdout
     try:
         _apply_index_patch(home, patch, reverse=True)
     except HomeError as exc:
@@ -377,8 +756,8 @@ def revert(home: Path, revision: str) -> str:
         try:
             if (
                 _git(home, "rev-parse", "HEAD").stdout.strip() != original_head
-                or _git(home, "diff", "--cached", "--quiet", revision, check=False).returncode
-                or _git(home, "diff", "--quiet", check=False).returncode
+                or _git(home, "diff", "--cached", "--quiet", revision, *managed, check=False).returncode
+                or _git(home, "diff", "--quiet", *managed, check=False).returncode
             ):
                 raise HomeError("Git state changed before rollback")
             _assert_no_worktree_hardlinks(home)
