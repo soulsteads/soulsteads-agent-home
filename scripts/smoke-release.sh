@@ -8,7 +8,9 @@ sdist=${3:?source distribution}
 archive=${4:?platform archive}
 root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 python=${PYTHON:-python3}
-work=$(mktemp -d "${TMPDIR:-/tmp}/agent-home-smoke.XXXXXXXX")
+# macOS can expose its temporary directory through the /var symlink.
+temp_root=$(cd -- "${TMPDIR:-/tmp}" && pwd -P)
+work=$(mktemp -d "$temp_root/agent-home-smoke.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 unset PYTHONPATH
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
