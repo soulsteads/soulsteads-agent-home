@@ -2,9 +2,11 @@
 
 import errno
 import json
+import os
 import select as pollable
 import signal
 import sys
+from contextlib import ExitStack, contextmanager
 
 from .core import HomeError
 from .hermes_launch import (
@@ -21,6 +23,73 @@ from .hermes_launch import (
 MAX_LINE = 2048
 HELP = "Commands: show, inspect, link REVIEW_ID, refresh REVIEW_ID, run, unlink, quit"
 
+
+class _TerminalInput:
+    def __init__(self, stream, wakeup):
+        self.fd = stream.fileno()
+        self.wakeup = wakeup
+        self.pending = bytearray()
+        self.poll = pollable.poll()
+        self.poll.register(self.fd, pollable.POLLIN)
+        self.poll.register(wakeup, pollable.POLLIN)
+
+    def fileno(self):
+        return self.fd
+
+    def _read(self, size):
+        while True:
+            ready = dict(self.poll.poll())
+            if self.wakeup in ready:
+                os.read(self.wakeup, 4096)
+            if self.fd not in ready:
+                continue
+            # Readiness can change when the terminal flushes its input. Only
+            # the read is nonblocking, as stdout may share the same device fd.
+            blocking = os.get_blocking(self.fd)
+            try:
+                os.set_blocking(self.fd, False)
+                return os.read(self.fd, size)
+            except BlockingIOError:
+                continue
+            finally:
+                os.set_blocking(self.fd, blocking)
+
+    def readline(self, size):
+        while len(self.pending) < size and b"\n" not in self.pending:
+            chunk = self._read(size - len(self.pending))
+            if not chunk:
+                break
+            self.pending.extend(chunk)
+        newline = self.pending.find(b"\n", 0, size)
+        length = newline + 1 if newline >= 0 else size
+        line = bytes(self.pending[:length])
+        del self.pending[:length]
+        return line
+
+
+@contextmanager
+def _terminal_input(stream):
+    # CPython can receive a signal just before entering a blocking syscall.
+    # Its wakeup byte keeps poll readable even if the handler is still pending.
+    interrupts = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
+    previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, ())
+    with ExitStack() as restore:
+        restore.callback(signal.pthread_sigmask, signal.SIG_SETMASK, previous_mask)
+        try:
+            # Keep a signal from interrupting acquisition before the pipe and
+            # the old process-wide wakeup fd have registered their cleanup.
+            signal.pthread_sigmask(signal.SIG_BLOCK, interrupts)
+            read_fd, write_fd = os.pipe()
+            restore.callback(os.close, read_fd)
+            restore.callback(os.close, write_fd)
+            os.set_blocking(read_fd, False)
+            os.set_blocking(write_fd, False)
+            previous = signal.set_wakeup_fd(write_fd, warn_on_full_buffer=False)
+            restore.callback(signal.set_wakeup_fd, previous)
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+            yield _TerminalInput(stream, read_fd)
+        finally:
+            signal.pthread_sigmask(signal.SIG_BLOCK, interrupts)
 
 def _line(stream):
     line = stream.readline(MAX_LINE + 1)
@@ -120,8 +189,8 @@ def run_session(select, selection, *, json_events=False):
         raise HomeError("an active Hermes link requires terminal input and output")
     terminal_outputs = tuple(stream for stream in (sys.stdout, sys.stderr) if stream.isatty())
     try:
-        with terminal_signals(session=True):
-            return _control_loop(select, selection, sys.stdin.buffer, json_events=json_events)
+        with terminal_signals(session=True), _terminal_input(sys.stdin.buffer) as stream:
+            return _control_loop(select, selection, stream, json_events=json_events)
     except TerminalTermination as exc:
         if exc.status == 128 + signal.SIGHUP:
             for stream in terminal_outputs:

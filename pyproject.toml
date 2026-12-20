@@ -1,14 +1,15 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "soulsteads"
-version = "0.3.0"
+version = "0.4.0"
 description = "Portable agent definitions mapped to native harness configuration"
 requires-python = ">=3.11"
 readme = "README.md"
 license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 authors = [{name = "Soulsteads"}]
 dependencies = []
 
