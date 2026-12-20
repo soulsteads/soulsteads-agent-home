@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+Changes since [v0.3.0](https://github.com/soulsteads/soulsteads-agent-home/releases/tag/v0.3.0).
+
+- Preview a Hermes profile before linking it to Codex and report the readiness of memory, skills, and runtime settings.
+- Sync selected agent documents and skills from existing Hermes and OpenClaw sources. Source sync remains opt-in.
+- Recover interrupted enrollment and native launches. Shared settings edits preserve native formatting and stale plans report how to refresh.
+- Track explicitly selected workspace files in Home snapshots and preserve existing Git history.
+- Check the installed CLI on Linux and macOS, publish a platform-labeled offline archive for each supported host, and provide an architecture-independent Debian package. The Python wheel and source distribution keep their established names.
+
 ## 0.3.0 (proposed)
 
 Changes since [`v0.1.0`](https://github.com/soulsteads/soulsteads-agent-home/releases/tag/v0.1.0), the latest published release. The `v0.2.0` candidate was not tagged.

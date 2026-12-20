@@ -48,13 +48,35 @@ export PATH="$PWD/.venv/bin:$PATH"
 soulsteads --help
 ```
 
-Building requires access to public build dependencies (`setuptools>=68`); installing
+Building requires access to public build dependencies (`setuptools>=77`); installing
 `[settings]` also downloads `tomlkit>=0.12,<1` unless already supplied locally.
 For a supplied wheel, omit extraction/build and install the exact wheel path with
 `[settings]` instead. A wheel installation does not require Git history or the
 source directory. Git is still needed to create and version Homes.
 
+### Platform archives
+
+Agent Home publishes Python wheel bundles for Linux x86-64 and ARM64, and macOS
+Intel and Apple Silicon. Each archive contains the pure-Python wheel, the
+license and notice, and an offline installer. Choose the archive for your
+machine, verify its digest in the release's `SHA256SUMS`, and unpack it into a
+temporary directory. With Python 3.11+ and its `venv` module available, run the
+extracted `install.sh` with an absolute path to a new private installation
+directory:
+
+```sh
+bash ./install.sh "$HOME/.local/share/soulsteads-archive"
+"$HOME/.local/share/soulsteads-archive/bin/soulsteads" --version
+```
+
+The archive installer refuses existing paths. Use the updated wheel to upgrade
+an existing Python environment. Optional extras such as Hermes import can be
+installed separately. Git is required to create and version Homes.
+
 ## Debian package
+
+The release has a single architecture-independent Debian package. Verify it
+against the release manifest before installing with `apt install ./soulsteads-agent-home_0.4.0_all.deb`.
 
 For Debian 13 or later, build a binary package from a clean checkout with
 `uv` and `dpkg-deb` available. This does not install the package or activate a
@@ -157,3 +179,20 @@ native dependency or hosted service.
 Hindsight is optional. This install and recovery path does not require a memory
 service and does not test one. See [native compatibility and release limits](native-acceptance.md)
 for the separately scoped memory behavior.
+
+## Release package verification
+
+The release workflow builds the package matrix on pull requests and on the
+exact main commit. It produces an Actions artifact named
+`verified-agent-home-release-<commit>` with the wheel, source distribution,
+four platform archives, one Debian package, and `SHA256SUMS`. Both Linux jobs
+install the same collected Debian asset. Each package build also verifies that
+an existing Home created with the published v0.3.0 wheel retains its files and
+Git history after upgrading to the new wheel.
+
+For a release, use the artifact for the reviewed main commit after all native
+and Debian jobs pass. Confirm that the release tag resolves to that commit,
+verify the exact asset names and checksums, and attach those bytes to the draft.
+Verify the draft's uploaded digests before publishing. Once published, verify
+the checksums at the public download URLs before updating the shared installer
+or Homebrew tap.
