@@ -132,8 +132,10 @@ soulsteads run ./packer
 
 The first two commands are expected to report the malformed configuration.
 Replace `BASELINE_COMMIT_ID` with the reviewed hexadecimal ancestor ID.
-Restore requires a clean tracked tree and creates a new commit; it preserves
-history, ignored workspace output and untracked files. Operator-owned native
+Restore requires a clean Git status and creates a new commit. Ignored runtime
+state and workspace output stay in place. Set aside any unignored, untracked
+files privately before restoring, then return them after verifying the result.
+Operator-owned native
 settings present in the baseline return with that snapshot. Changes made after
 the baseline are not merged into the restored configuration. Start a fresh native
 process to load it. Restoring a revision that is already checked out, with no
