@@ -2,8 +2,10 @@
 
 import errno
 import io
+import os
+import signal
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from unittest.mock import Mock, patch
 
 from soulsteads import hermes_session
@@ -34,6 +36,7 @@ class HermesSessionTests(unittest.TestCase):
 
         with (
             patch.object(hermes_session.sys, "stdin", terminal),
+            patch.object(hermes_session, "_terminal_input", return_value=nullcontext(terminal.buffer)),
             patch.dict(hermes_session.sys.modules, {"termios": termios}),
             patch.object(hermes_session, "_check_terminal"),
             patch.object(hermes_session, "launch", side_effect=cleanup_error or execute),
@@ -42,6 +45,41 @@ class HermesSessionTests(unittest.TestCase):
         ):
             self.assertEqual(hermes_session.run_session(select, {"profile": "reviewer"}), 0)
         return output.getvalue(), errors.getvalue(), tasks
+
+    def test_hangup_during_wakeup_fd_installation_restores_signal_state(self):
+        read_fd, write_fd = os.pipe()
+        self.addCleanup(os.close, read_fd)
+        self.addCleanup(os.close, write_fd)
+        os.set_blocking(write_fd, False)
+        set_wakeup_fd = signal.set_wakeup_fd
+        previous = set_wakeup_fd(write_fd)
+        self.addCleanup(set_wakeup_fd, previous)
+        original_mask = signal.pthread_sigmask(signal.SIG_BLOCK, ())
+        original_handler = signal.getsignal(signal.SIGHUP)
+        installed = []
+
+        def install_then_hang_up(fd, **options):
+            old = set_wakeup_fd(fd, **options)
+            if fd != write_fd:
+                installed.append(fd)
+                signal.raise_signal(signal.SIGHUP)
+            return old
+
+        with (
+            patch.object(signal, "set_wakeup_fd", side_effect=install_then_hang_up),
+            self.assertRaises(hermes_session.TerminalTermination) as caught,
+            hermes_session.terminal_signals(session=True),
+            hermes_session._terminal_input(Mock()),
+        ):
+            self.fail("the pending hangup must stop terminal input")
+        self.assertEqual(caught.exception.status, 128 + signal.SIGHUP)
+        self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, ()), original_mask)
+        self.assertIs(signal.getsignal(signal.SIGHUP), original_handler)
+        self.assertEqual(set_wakeup_fd(write_fd), write_fd)
+        self.assertEqual(len(installed), 1)
+        with self.assertRaises(OSError) as closed:
+            os.fstat(installed[0])
+        self.assertEqual(closed.exception.errno, errno.EBADF)
 
     def test_echo_restore_error_on_a_live_terminal_is_visible(self):
         class TerminalError(Exception):
