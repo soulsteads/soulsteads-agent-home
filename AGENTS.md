@@ -14,3 +14,12 @@ personal skill content into this repository. Write generic examples from scratch
 - Do not weaken runtime permissions or write global runtime configuration.
 - Verify upstream configuration fields before changing runtime adapters; cite them in docs/runtimes.md.
 - Skill installation is local-only, does not execute anything, and rejects unsafe trees.
+
+## Commit messages
+
+Write a concise subject, then a blank line and a short commit body. In the body, explain both:
+
+- **Why:** The problem, motivation, or goal behind the change.
+- **What:** A brief summary of what changed.
+
+Keep each part to a sentence or a short bullet when possible. Do not omit the body or simply repeat the subject.
