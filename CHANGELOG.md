@@ -10,9 +10,9 @@ Changes since [v0.3.0](https://github.com/soulsteads/soulsteads-agent-home/relea
 - Track explicitly selected workspace files in Home snapshots and preserve existing Git history.
 - Check the installed CLI on Linux and macOS, publish a platform-labeled offline archive for each supported host, and provide an architecture-independent Debian package. The Python wheel and source distribution keep their established names.
 
-## 0.3.0 (proposed)
+## 0.3.0
 
-Changes since [`v0.1.0`](https://github.com/soulsteads/soulsteads-agent-home/releases/tag/v0.1.0), the latest published release. The `v0.2.0` candidate was not tagged.
+Changes since [`v0.1.0`](https://github.com/soulsteads/soulsteads-agent-home/releases/tag/v0.1.0), the previous published release. The `v0.2.0` candidate was not tagged.
 
 ### Highlights
 
