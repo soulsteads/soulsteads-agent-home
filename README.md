@@ -19,6 +19,14 @@
 
 Each Home is a folder on your machine. There’s no Agent Home account or service to run. Your chosen agent tool still runs the sessions and controls permissions.
 
+## Put a Home to work
+
+**Give an assistant a standing brief.** For a research helper, write down which sources you trust, how you want links cited, and what a useful one-page brief looks like. Start the next session with those instructions in place instead of pasting them into every chat.
+
+**Take a familiar setup to another agent tool.** Start with Pi and later try Claude Code. Keep the same writing preferences, reusable checklists, and notes in your Home. Each tool still uses its own account and chat history.
+
+**Experiment without losing a setup that works.** Save your current instructions, try a new review checklist, and keep it only if it helps. If the results get worse, restore the earlier version.
+
 <a id="try-it"></a>
 
 ## Get started
@@ -37,9 +45,7 @@ soulsteads create helper --runtime opencode
 
 Edit `SOUL.md` in `~/.soulsteads/agents/helper` to give your agent a role. Once OpenCode is installed and signed in, start it with `soulsteads run helper`.
 
-The quickstart installs the pinned v0.3.0 release. The reviewed Hermes import
-and link, direct native launch, and skill draft rejection below use this
-repository's current CLI. [Set up the source CLI](#set-up-the-source-cli).
+The quickstart installs the pinned v0.3.0 release. For newer options such as reviewed Hermes imports, direct launch, and rejecting skill drafts, [set up the source CLI](#set-up-the-source-cli).
 
 <a id="create-an-agent"></a>
 [What you’ll need and other ways to install](docs/installation.md) · [Create, edit, and launch a Home](docs/home-workflow.md)
