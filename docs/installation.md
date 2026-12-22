@@ -12,7 +12,7 @@ requirements.
 Run this in Bash on a machine with Python 3.11+, Git, `curl`, and [`uv`](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```bash
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
 The script downloads the pinned release wheel from GitHub, verifies its SHA-256, and installs it in a private per-user environment. It puts the `soulsteads` launcher under `~/.local/bin` (or `XDG_BIN_HOME`), without replacing an existing launcher. It does not create a Home, log into a model, launch an agent, or start a service. If it prints an `export PATH` command, run it, then [create your own Home](../README.md#get-started).
