@@ -58,11 +58,12 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/soulsteads-agent-home.XXXXXXXX")
 work=$(cd "$work" && pwd -P)
 if [[ $mode == release ]]; then
   trap 'rm -rf -- "$work"' EXIT
-  asset='soulsteads-0.3.0-py3-none-any.whl'
-  expected='6561dcc75b637e4b995ccadd49d9e88997e8753c5ed66416e04f8d446f0c5546'
+  version='0.4.0'
+  asset="soulsteads-${version}-py3-none-any.whl"
+  expected='6074b83e402ce5f70984a3ecde6ce27cec0a7898c8a47e9dc719b6e457efb27e'
   curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
     --connect-timeout 15 --max-time 90 \
-    "https://github.com/soulsteads/soulsteads-agent-home/releases/download/v0.3.0/$asset" \
+    "https://github.com/soulsteads/soulsteads-agent-home/releases/download/v$version/$asset" \
     --output "$work/$asset"
   "$python" - "$work/$asset" "$expected" <<'PY'
 import hashlib
@@ -82,8 +83,10 @@ PY
 fi
 
 if [[ $mode == release ]]; then
-  # The pinned release exposes top-level --help, not --version.
+  # Check the installed executable and its reported version before publishing the launcher.
   "$cli" --help >/dev/null
+  installed_version=$("$cli" --version)
+  [[ $installed_version == "soulsteads $version" ]] || die "Installed CLI version does not match v$version."
   "$python" - "$cli" "$launcher" <<'PY'
 import os
 import sys
@@ -94,7 +97,7 @@ except FileExistsError:
     sys.exit("Launcher exists; refusing to overwrite it.")
 PY
   cli=$launcher
-  printf 'Installed CLI: %s\n' "$cli"
+  printf 'Installed CLI: %s (%s)\n' "$cli" "$installed_version"
   case ":$PATH:" in
     *":$bin:"*) ;;
     *) printf 'To use soulsteads from this shell: export PATH=%q:$PATH\n' "$bin" ;;
