@@ -2,22 +2,14 @@
 
 **[Agent Home](../README.md)**  /  [All guides](guide.md)
 
-This path needs Python 3.11 or newer with `venv` and `pip`, Git, and a separately
-installed and authenticated native Codex CLI on `PATH`. On distributions that
-split Python packaging, install their public Python venv/pip packages first.
-Codex and its model account are operator prerequisites: Home does not install
-Codex, supply credentials, choose an account, or require a particular proxy or
-private model route. Use Codex's supported login/provider setup and project trust
-controls. Keep its native permissions in force.
-
-No other Soulsteads product, Hermes, memory service, private script, or developer
-checkout is needed. The `settings` extra below supplies public `tomlkit` for
-Codex TOML edits. Ordinary Home commands have no Python runtime dependencies;
-Hermes import separately requires the `hermes` extra.
+You can create and verify a Home without an agent runtime, model account, or any
+other Soulsteads product. To run an agent later, install and sign in to the
+[agent tool you choose](runtimes.md). The Codex example farther down has its own
+requirements.
 
 ## One-command install
 
-Run this in Bash on a machine with Python 3.11+, Git, `curl`, and `uv`:
+Run this in Bash on a machine with Python 3.11+, Git, `curl`, and [`uv`](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```bash
 (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
@@ -32,7 +24,8 @@ If no wheel is provided, build one from the source archive. A source checkout or
 a passing local install does not establish a hosted package or CI result.
 
 Use a fresh directory outside any Git repository; do not unpack a private Git
-history into it. These commands use standard Python tools:
+history into it. This path requires Python 3.11+ with `venv` and `pip`; install
+your distribution’s venv/pip packages if it ships them separately:
 
 ```sh
 mkdir -p "$HOME/home-preview/source"
@@ -43,11 +36,12 @@ tar -xf "$SOURCE_ARCHIVE" -C source
 # directory, use ./source/<directory> in place of ./source on the next line.
 python3 -m venv .venv
 .venv/bin/python -m pip wheel --no-deps --wheel-dir dist ./source
-.venv/bin/python -m pip install './dist/soulsteads-0.3.0-py3-none-any.whl[settings]'
+.venv/bin/python -m pip install './dist/soulsteads-0.4.0-py3-none-any.whl[settings]'
 export PATH="$PWD/.venv/bin:$PATH"
 soulsteads --help
 ```
 
+Use the wheel filename printed by the build if you are installing a different version.
 Building requires access to public build dependencies (`setuptools>=77`); installing
 `[settings]` also downloads `tomlkit>=0.12,<1` unless already supplied locally.
 For a supplied wheel, omit extraction/build and install the exact wheel path with
@@ -98,6 +92,10 @@ preserves prerelease and epoch ordering; Python local version labels (such as
 filenames and `:` in package metadata.
 
 ## First useful work
+
+This example uses the separately installed and signed-in Codex CLI on PATH.
+Install the `settings` extra for Codex TOML edits (`tomlkit`); normal Home
+commands do not need it. Home does not install Codex or supply credentials.
 
 Create a new canonical Home. Set the model to one your existing Codex account
 supports; the name below is a placeholder, not a required model:

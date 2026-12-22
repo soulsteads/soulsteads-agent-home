@@ -39,7 +39,12 @@ if [[ $mode == installed ]]; then
 else
   need curl
   need python3
-  need uv
+  if ! command -v uv >/dev/null; then
+    printf '%s\n' 'uv is required. Install it and rerun this command:' \
+      'https://docs.astral.sh/uv/getting-started/installation/' \
+      'Other install options: https://github.com/soulsteads/soulsteads-agent-home/blob/main/docs/installation.md' >&2
+    exit 1
+  fi
   python=$(command -v python3)
   "$python" -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
     die 'Python 3.11 or newer is required.'
