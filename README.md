@@ -37,7 +37,7 @@ With Python 3.11+, Git, `curl`, and [`uv`](https://docs.astral.sh/uv/getting-sta
 (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
 ```
 
-The installer sets up the `soulsteads` command and prints the path to a temporary example. If it prints an `export PATH` command, run that first. To create a Home you’ll keep, run:
+The installer adds `soulsteads` to your account without creating an example Home. If it prints an `export PATH` command, run that first. Then create your own Home:
 
 ```bash
 soulsteads create helper --runtime opencode

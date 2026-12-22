@@ -37,29 +37,30 @@ jobs:
           curl -fsSL --proto '=https' --proto-redir '=https' \
             "https://raw.githubusercontent.com/$QUICKSTART_REPO/$QUICKSTART_REF/install.sh" | bash | tee "$TMPDIR/onboarding.log"
           elapsed=$((SECONDS - started))
-          printf 'Release download to offline-checked demo: %s seconds\n' "$elapsed"
+          printf 'Release download to installed CLI: %s seconds\n' "$elapsed"
           test "$elapsed" -lt 300
-          demos=("$TMPDIR"/soulsteads-agent-home.*)
-          test "${#demos[@]}" -eq 1
-          test -f "${demos[0]}/helper/AGENTS.md"
-          report="${demos[0]}/verification.json"
-          grep -Fx "Full offline verification report: $report" "$TMPDIR/onboarding.log"
-          if grep -F 'Verified home:' "$TMPDIR/onboarding.log"; then exit 1; fi
-          python -c 'import json, sys; report = json.load(open(sys.argv[1])); assert report["scope"] == "offline-structural" and report["status"] in ("passed", "needs-review")' "$report"
-          if python -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["status"] != "needs-review")' "$report"; then
-            grep -F 'Offline checks: needs review.' "$TMPDIR/onboarding.log"
-          fi
           test -L "$XDG_BIN_HOME/soulsteads"
-          "$XDG_BIN_HOME/soulsteads" verify "${demos[0]}/helper"
+          ! grep -F 'Example home:' "$TMPDIR/onboarding.log"
+          "$XDG_BIN_HOME/soulsteads" --version
+          "$XDG_BIN_HOME/soulsteads" create my-agent --runtime opencode --path "$TMPDIR/my-agent"
+          test -f "$TMPDIR/my-agent/AGENTS.md"
+          git -C "$TMPDIR/my-agent" rev-parse --verify HEAD
+          "$XDG_BIN_HOME/soulsteads" verify "$TMPDIR/my-agent"
           before=$(readlink "$XDG_BIN_HOME/soulsteads")
           if cat install.sh | bash; then
             echo "Expected refusal to replace installed launcher" >&2
             exit 1
           fi
           test "$(readlink "$XDG_BIN_HOME/soulsteads")" = "$before"
-          cat install.sh | PATH="$XDG_BIN_HOME:$PATH" bash -s -- --installed
+          cat install.sh | PATH="$XDG_BIN_HOME:$PATH" bash -s -- --installed | tee "$TMPDIR/check.log"
           demos=("$TMPDIR"/soulsteads-agent-home.*)
-          test "${#demos[@]}" -eq 2
+          test "${#demos[@]}" -eq 1
+          report="${demos[0]}/verification.json"
+          grep -Fx "Full offline verification report: $report" "$TMPDIR/check.log"
+          python -c 'import json, sys; report = json.load(open(sys.argv[1])); assert report["scope"] == "offline-structural" and report["status"] in ("passed", "needs-review")' "$report"
+          if python -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["status"] != "needs-review")' "$report"; then
+            grep -F 'Offline checks: needs review.' "$TMPDIR/check.log"
+          fi
       - run: python -m pip install ".[hermes,settings]"
       - run: |
           test -f tests/test_cli.py

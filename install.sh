@@ -17,15 +17,14 @@ case "${1-}" in
     cat <<'HELP'
 Usage: bash install.sh [--installed]
 
-Create and verify a disposable Agent Home. No harness, model, or login needed.
-Default: download and verify the pinned release wheel; needs Python 3.11+,
-Git, curl, uv, and network access to GitHub. --installed uses a soulsteads
-command on PATH without downloading or installing anything.
+Install the pinned Agent Home release for your user account. No runtime,
+model, or login is needed. Requires Python 3.11+, Git, curl, uv and access to
+GitHub. Creates a private CLI environment under XDG_DATA_HOME (or
+~/.local/share) and a no-clobber launcher under XDG_BIN_HOME (or ~/.local/bin).
+It does not create or change any Homes.
 
-The example lives in a fresh temporary directory. The default installs a
-persistent per-user CLI under XDG_DATA_HOME (or ~/.local/share) and adds a
-no-clobber launcher to XDG_BIN_HOME (or ~/.local/bin). Existing homes and
-system packages are not changed.
+For developer checks, --installed uses the existing CLI on PATH to verify a
+disposable example. It does not download or install anything.
 HELP
     exit 0 ;;
   *) die 'See --help.' ;;
@@ -57,8 +56,8 @@ fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/soulsteads-agent-home.XXXXXXXX")
 work=$(cd "$work" && pwd -P)
-printf 'Private demo directory: %s\n' "$work"
 if [[ $mode == release ]]; then
+  trap 'rm -rf -- "$work"' EXIT
   asset='soulsteads-0.3.0-py3-none-any.whl'
   expected='6561dcc75b637e4b995ccadd49d9e88997e8753c5ed66416e04f8d446f0c5546'
   curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
@@ -82,16 +81,8 @@ PY
   cli="$install/venv/bin/soulsteads"
 fi
 
-"$cli" create helper --runtime opencode --path "$work/helper"
-report="$work/verification.json"
-if "$cli" verify "$work/helper" > "$report"; then
-  :
-else
-  status=$?
-  cat -- "$report" >&2
-  exit "$status"
-fi
 if [[ $mode == release ]]; then
+  "$cli" --version
   "$python" - "$cli" "$launcher" <<'PY'
 import os
 import sys
@@ -107,6 +98,18 @@ PY
     *":$bin:"*) ;;
     *) printf 'To use soulsteads from this shell: export PATH=%q:$PATH\n' "$bin" ;;
   esac
+  printf 'Next: %q create my-agent --runtime opencode\n' "$cli"
+  return
+fi
+
+"$cli" create helper --runtime opencode --path "$work/helper"
+report="$work/verification.json"
+if "$cli" verify "$work/helper" > "$report"; then
+  :
+else
+  status=$?
+  cat -- "$report" >&2
+  exit "$status"
 fi
 printf 'Example home: %s\n' "$work/helper"
 if command -v python3 >/dev/null; then
