@@ -82,7 +82,8 @@ PY
 fi
 
 if [[ $mode == release ]]; then
-  "$cli" --version
+  # The pinned release exposes top-level --help, not --version.
+  "$cli" --help >/dev/null
   "$python" - "$cli" "$launcher" <<'PY'
 import os
 import sys
