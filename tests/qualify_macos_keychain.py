@@ -1,11 +1,15 @@
 """Qualify the installed vault against a synthetic Keychain on a disposable Mac."""
 
+from collections import Counter
+from contextlib import ExitStack, contextmanager
+from functools import partial
 import os
 from pathlib import Path
 import secrets
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 
 def require_hosted_mac():
@@ -47,8 +51,14 @@ def default_keychain(api):
     return keychain
 
 
-def search_list(api):
-    return tuple(value(api, "copy Keychain search list", api.SecKeychainCopySearchList(None)))
+def domain_search_list(api, domain):
+    references = value(api, "copy Keychain domain search list", api.SecKeychainCopyDomainSearchList(domain, None))
+    return tuple(references)
+
+
+def effective_search_paths(api):
+    references = value(api, "copy effective Keychain search list", api.SecKeychainCopySearchList(None))
+    return tuple(keychain_path(api, item) for item in references)
 
 
 def interaction_allowed(api):
@@ -63,8 +73,46 @@ def require_fixture_selected(api, path):
     default = default_keychain(api)
     if default is None or keychain_path(api, default) != path:
         raise AssertionError("the synthetic fixture is not the current default")
-    if tuple(keychain_path(api, item) for item in search_list(api)) != (path,):
-        raise AssertionError("the synthetic fixture is not the exclusive search list")
+    user_list = domain_search_list(api, api.kSecPreferencesDomainUser)
+    if tuple(keychain_path(api, item) for item in user_list) != (path,):
+        raise AssertionError("the synthetic fixture is not the exact user Keychain search list")
+    # Security merges read-only ambient domains into its effective list.
+    inherited = tuple(
+        keychain_path(api, item)
+        for domain in (api.kSecPreferencesDomainDynamic, api.kSecPreferencesDomainCommon)
+        for item in domain_search_list(api, domain)
+    )
+    if path in inherited or Counter(effective_search_paths(api)) != Counter((*inherited, path)):
+        raise AssertionError("effective Keychain search list contains unexpected references")
+    return len(inherited)
+
+
+@contextmanager
+def fixture_item_operations(api, path):
+    calls = Counter()
+
+    def scoped(operation, native, query, *args):
+        if operation == "SecItemAdd":
+            add_target = query.get(api.kSecUseKeychain)
+            targets = () if add_target is None else (add_target,)
+            other_target = api.kSecMatchSearchList in query
+        else:
+            targets = query.get(api.kSecMatchSearchList, ())
+            other_target = api.kSecUseKeychain in query
+        if (
+            other_target
+            or query.get(api.kSecUseDataProtectionKeychain)
+            or tuple(keychain_path(api, item) for item in targets) != (path,)
+        ):
+            raise AssertionError(f"{operation} must target only the disposable Keychain")
+        calls[operation] += 1
+        return native(query, *args)
+
+    with ExitStack() as stack:
+        for operation in ("SecItemAdd", "SecItemCopyMatching", "SecItemUpdate", "SecItemDelete"):
+            guard = partial(scoped, operation, getattr(api, operation))
+            stack.enter_context(patch.object(api, operation, guard))
+        yield calls
 
 
 def run_worker(temp, mode, path):
@@ -160,8 +208,10 @@ def worker(api, mode, path):
 def controller(api, runner_temp):
     before_default = default_keychain(api)
     before_path = keychain_path(api, before_default) if before_default is not None else None
-    before_search = search_list(api)
+    domain = api.kSecPreferencesDomainUser
+    before_search = domain_search_list(api, domain)
     before_paths = tuple(keychain_path(api, item) for item in before_search)
+    before_effective = effective_search_paths(api)
     before_interaction = interaction_allowed(api)
     with TemporaryDirectory(prefix="soulsteads-keychain-", dir=runner_temp) as directory:
         temp = Path(directory).resolve()
@@ -178,9 +228,17 @@ def controller(api, runner_temp):
             selected = keychain_path(api, fixture)
             if selected.parent != temp or selected.name not in {"fixture.keychain", "fixture.keychain-db"}:
                 raise AssertionError("Keychain creation did not return the disposable fixture")
-            status(api, "select only synthetic Keychain", api.SecKeychainSetSearchList([fixture]))
+            status(
+                api, "select only synthetic Keychain in user search list",
+                api.SecKeychainSetDomainSearchList(domain, [fixture]),
+            )
             status(api, "set disposable default Keychain", api.SecKeychainSetDefault(fixture))
-            require_fixture_selected(api, selected)
+            inherited_count = require_fixture_selected(api, selected)
+            print(
+                f"PASS: exact disposable default and one user search entry. "
+                f"{inherited_count} inherited effective entries accounted for",
+                flush=True,
+            )
             status(api, "unlock synthetic Keychain", api.SecKeychainUnlock(fixture, len(password), password, True))
             run_worker(temp, "exercise", selected)
             status(api, "lock only synthetic Keychain", api.SecKeychainLock(fixture))
@@ -205,16 +263,25 @@ def controller(api, runner_temp):
                 # default existed originally. Setting a null default isn't
                 # accepted by all supported Security versions.
                 restore("delete only synthetic Keychain", lambda: api.SecKeychainDelete(fixture))
-            restore("restore original search references", lambda: api.SecKeychainSetSearchList(before_search))
+            restore(
+                "restore original user search references",
+                lambda: api.SecKeychainSetDomainSearchList(domain, before_search),
+            )
             restore("restore initial interaction policy", lambda: api.SecKeychainSetUserInteractionAllowed(before_interaction))
             assert not cleanup, cleanup
             restored = default_keychain(api)
             assert (keychain_path(api, restored) if restored is not None else None) == before_path
-            assert tuple(keychain_path(api, item) for item in search_list(api)) == before_paths
+            assert tuple(keychain_path(api, item) for item in domain_search_list(api, domain)) == before_paths
+            assert effective_search_paths(api) == before_effective
             assert interaction_allowed(api) == before_interaction
             if selected is not None:
                 assert not selected.exists()
-            print("PASS: disposable Keychain removed and original runner preferences recovered")
+            print(
+                f"PASS: disposable Keychain removed and original runner preferences recovered "
+                f"(default present={before_default is not None}, original user search entries={len(before_paths)}, "
+                f"original effective entries={len(before_effective)})",
+                flush=True,
+            )
 
 
 if __name__ == "__main__":
@@ -231,6 +298,15 @@ if __name__ == "__main__":
             or candidate.name not in {"fixture.keychain", "fixture.keychain-db"}
         ):
             raise SystemExit("invalid disposable Keychain path")
-        worker(Security, sys.argv[1], candidate)
+        mode = sys.argv[1]
+        with fixture_item_operations(Security, candidate) as calls:
+            worker(Security, mode, candidate)
+        expected = {
+            "exercise": {"SecItemAdd", "SecItemCopyMatching", "SecItemUpdate"},
+            "lock": set(),
+            "cleanup-check": {"SecItemCopyMatching", "SecItemDelete"},
+        }
+        assert set(calls) == expected[mode], (mode, calls)
+        print(f"PASS: {mode} issued {calls.total()} item operations, all scoped to the disposable Keychain", flush=True)
     else:
         raise SystemExit("invalid Keychain qualification arguments")
