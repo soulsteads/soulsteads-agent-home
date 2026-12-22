@@ -41,7 +41,7 @@ jobs:
           test "$elapsed" -lt 300
           test -L "$XDG_BIN_HOME/soulsteads"
           ! grep -F 'Example home:' "$TMPDIR/onboarding.log"
-          "$XDG_BIN_HOME/soulsteads" --version
+          "$XDG_BIN_HOME/soulsteads" --help
           "$XDG_BIN_HOME/soulsteads" create my-agent --runtime opencode --path "$TMPDIR/my-agent"
           test -f "$TMPDIR/my-agent/AGENTS.md"
           git -C "$TMPDIR/my-agent" rev-parse --verify HEAD
