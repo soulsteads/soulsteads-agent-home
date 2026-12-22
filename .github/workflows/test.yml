@@ -35,13 +35,20 @@ jobs:
           started=$SECONDS
           bash -n install.sh
           curl -fsSL --proto '=https' --proto-redir '=https' \
-            "https://raw.githubusercontent.com/$QUICKSTART_REPO/$QUICKSTART_REF/install.sh" | bash
+            "https://raw.githubusercontent.com/$QUICKSTART_REPO/$QUICKSTART_REF/install.sh" | bash | tee "$TMPDIR/onboarding.log"
           elapsed=$((SECONDS - started))
-          printf 'Release download to verified demo: %s seconds\n' "$elapsed"
+          printf 'Release download to offline-checked demo: %s seconds\n' "$elapsed"
           test "$elapsed" -lt 300
           demos=("$TMPDIR"/soulsteads-agent-home.*)
           test "${#demos[@]}" -eq 1
           test -f "${demos[0]}/helper/AGENTS.md"
+          report="${demos[0]}/verification.json"
+          grep -Fx "Full offline verification report: $report" "$TMPDIR/onboarding.log"
+          if grep -F 'Verified home:' "$TMPDIR/onboarding.log"; then exit 1; fi
+          python -c 'import json, sys; report = json.load(open(sys.argv[1])); assert report["scope"] == "offline-structural" and report["status"] in ("passed", "needs-review")' "$report"
+          if python -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["status"] != "needs-review")' "$report"; then
+            grep -F 'Offline checks: needs review.' "$TMPDIR/onboarding.log"
+          fi
           test -L "$XDG_BIN_HOME/soulsteads"
           "$XDG_BIN_HOME/soulsteads" verify "${demos[0]}/helper"
           before=$(readlink "$XDG_BIN_HOME/soulsteads")

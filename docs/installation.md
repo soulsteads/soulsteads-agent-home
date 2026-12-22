@@ -15,7 +15,7 @@ Run this in Bash on a machine with Python 3.11+, Git, `curl`, and [`uv`](https:/
 (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
 ```
 
-The script downloads the pinned release wheel from GitHub, verifies its SHA-256, and installs it in a private per-user environment. It puts the `soulsteads` launcher under `~/.local/bin` (or `XDG_BIN_HOME`), without replacing an existing launcher. It creates a verified example in a temporary directory and prints its location. It does not log into a model, launch an agent, or start a service. Use `bash install.sh --installed` with a downloaded script and an existing CLI to skip the installation. Remove the example directory when you no longer need it.
+The script downloads the pinned release wheel from GitHub, verifies its SHA-256, and installs it in a private per-user environment. It puts the `soulsteads` launcher under `~/.local/bin` (or `XDG_BIN_HOME`), without replacing an existing launcher. It creates an example in a temporary directory and prints its location and the path to the full offline verification report. “Needs review” means some checks could not be completed; see the report for details. It does not log into a model, launch an agent, or start a service. Use `bash install.sh --installed` with a downloaded script and an existing CLI to skip the installation. Remove the example directory when you no longer need it.
 
 ## Install an exact artifact
 

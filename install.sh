@@ -83,7 +83,14 @@ PY
 fi
 
 "$cli" create helper --runtime opencode --path "$work/helper"
-"$cli" verify "$work/helper"
+report="$work/verification.json"
+if "$cli" verify "$work/helper" > "$report"; then
+  :
+else
+  status=$?
+  cat -- "$report" >&2
+  exit "$status"
+fi
 if [[ $mode == release ]]; then
   "$python" - "$cli" "$launcher" <<'PY'
 import os
@@ -101,7 +108,25 @@ PY
     *) printf 'To use soulsteads from this shell: export PATH=%q:$PATH\n' "$bin" ;;
   esac
 fi
-printf 'Verified home: %s\n' "$work/helper"
+printf 'Example home: %s\n' "$work/helper"
+if command -v python3 >/dev/null; then
+  python3 - "$report" <<'PY_STATUS'
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as report:
+        status = json.load(report).get("status")
+except (OSError, ValueError, AttributeError):
+    status = None
+
+if status == "needs-review":
+    print("Offline checks: needs review. See the report for what was not checked.")
+elif status == "passed":
+    print("Offline checks: passed. No agent runtime or model login was tested.")
+PY_STATUS
+fi
+printf 'Full offline verification report: %s\n' "$report"
 printf 'Verify again: %q verify %q\n' "$cli" "$work/helper"
 printf 'Quickstart completed in %s seconds (elapsed).\n' "$SECONDS"
 }
