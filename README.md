@@ -17,6 +17,8 @@
 - **Keep your setup when you switch tools.** Agent Home prepares the files each supported tool expects. Sign-ins and past chats stay with the tool you used.
 - <a id="track-and-restore"></a>**Undo a change that didn’t work out.** Save checkpoints in local Git and restore earlier instructions or skills without rewriting history. [See what gets saved](docs/home-workflow.md#track-and-restore).
 
+- **Keep credentials out of Git.** The optional [credential vault](docs/credential-vault.md) uses macOS Keychain or Linux Secret Service.
+
 Each Home is a folder on your machine. There’s no Agent Home account or service to run. Your chosen agent tool still runs the sessions and controls permissions.
 
 ## Put a Home to work
