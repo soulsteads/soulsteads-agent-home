@@ -15,7 +15,7 @@ Run this in Bash on a machine with Python 3.11+, Git, `curl`, and [`uv`](https:/
 (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
 ```
 
-The script downloads the pinned release wheel from GitHub, verifies its SHA-256, and installs it in a private per-user environment. It puts the `soulsteads` launcher under `~/.local/bin` (or `XDG_BIN_HOME`), without replacing an existing launcher. It does not create a Home, log into a model, launch an agent, or start a service. If it prints an `export PATH` command, run it, then [create your own Home](../README.md#get-started).
+The script downloads the pinned v0.4.0 release wheel from GitHub, matching Homebrew, verifies its SHA-256, and installs it in a private per-user environment. It checks and prints the installed CLI version before publishing the launcher. Run `soulsteads --version` after following any PATH instructions. It puts the `soulsteads` launcher under `~/.local/bin` (or `XDG_BIN_HOME`), without replacing an existing launcher. It does not create a Home, log into a model, launch an agent, or start a service. If it prints an `export PATH` command, run it, then [create your own Home](../README.md#get-started).
 
 For developer checks only, `bash install.sh --installed` uses the existing CLI to create a temporary example and writes its offline verification report. “Needs review” means some offline checks could not be completed; see the report for details. Remove the printed example directory when the check is done.
 

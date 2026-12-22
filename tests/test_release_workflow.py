@@ -47,6 +47,19 @@ class ReleaseManifestTests(unittest.TestCase):
             timeout=10,
         )
 
+    def test_bash_quickstart_targets_current_published_wheel(self):
+        installer = COLLECTOR.parent.parent / "install.sh"
+        if not installer.is_file():
+            self.skipTest("requires Bash installer from source checkout")
+        script = installer.read_text()
+        # This suite's release manifest already declares the published wheel.
+        version = WHEEL.removeprefix("soulsteads-").removesuffix("-py3-none-any.whl")
+        self.assertIn(f"version='{version}'", script)
+        self.assertIn("expected='6074b83e402ce5f70984a3ecde6ce27cec0a7898c8a47e9dc719b6e457efb27e'", script)
+        self.assertIn('asset="soulsteads-${version}-py3-none-any.whl"', script)
+        self.assertIn('installed_version=$("$cli" --version)', script)
+        self.assertIn('[[ $installed_version == "soulsteads $version" ]]', script)
+
     def test_exact_output_and_manifest(self):
         result = self.collect()
         self.assertEqual(result.returncode, 0, result.stderr)
