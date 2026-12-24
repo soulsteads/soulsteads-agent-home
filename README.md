@@ -2,7 +2,9 @@
 
 ![Agent Home: Keep your agent portable](assets/masthead.svg)
 
-**Give your agent a home you own.** Keep its instructions, skills, and the notes you want it to remember in files you can read and edit. Use them with OpenCode, Pi, Codex, or Claude Code without rebuilding your setup from scratch.
+**Keep your agent’s setup when you switch tools.**
+
+Agent Home keeps instructions, reusable skills, and notes in a folder you control. Use them with OpenCode, Pi, Codex, or Claude Code without rebuilding your setup. Already using Hermes or OpenClaw? Preview what can come over before you import. Sign-ins, conversation history, and live integrations stay with the original tool.
 
 [Get started](#get-started) · [Bring an existing agent](#import-from-hermes) · [All guides](docs/guide.md)
 
@@ -11,10 +13,12 @@
 
 <a id="what-you-can-do"></a>
 
+**For example:** Put your team's code-review checklist in `AGENTS.md`, give each agent its own Home, and save a checkpoint in local Git. Later, keep those instructions when trying another supported runtime.
+
 ## Why Agent Home?
 
-- **Make it yours.** Give a coding helper your review checklist, or teach a research agent how you want sources cited. Edit the files yourself whenever your preferences change.
-- **Keep your setup when you switch tools.** Agent Home prepares the files each supported tool expects. Sign-ins and past chats stay with the tool you used.
+- **Reuse the way you work.** Give a coding helper a review checklist or a research agent your citation preferences.
+- **Keep runtime setup portable.** Agent Home prepares the files each supported tool expects. Preview imports and choose what to keep first.
 - <a id="track-and-restore"></a>**Undo a change that didn’t work out.** Save checkpoints in local Git and restore earlier instructions or skills without rewriting history. [See what gets saved](docs/home-workflow.md#track-and-restore).
 
 Each Home is a folder on your machine. There’s no Agent Home account or service to run. Your chosen agent tool still runs the sessions and controls permissions.
@@ -96,6 +100,8 @@ Keep secrets out of tracked files, and review imports and third-party skills bef
 
 <a id="debian-package"></a><a id="development"></a>
 [Debian packaging](docs/installation.md#debian-package) · [Development](docs/home-workflow.md#development)
+
+*Part of [Soulsteads team agent infrastructure](https://github.com/soulsteads/soulsteads); no companion service is required.*
 
 ## License
 
