@@ -2,7 +2,7 @@
 
 ![Agent Home: Keep your agent portable](assets/masthead.svg)
 
-**Give your agent a home you own.** Keep its instructions, skills, and the notes you want it to remember in files you can read and edit. Use them with OpenCode, Pi, Codex, or Claude Code without rebuilding your setup from scratch.
+**Keep your team's agent instructions and skills portable, in files you control.** Give an agent a home containing its instructions, skills, and the notes you want it to remember. Use those files with OpenCode, Pi, Codex, or Claude Code without rebuilding your setup from scratch.
 
 [Get started](#get-started) · [Bring an existing agent](#import-from-hermes) · [All guides](docs/guide.md)
 
@@ -10,6 +10,10 @@
 [![GitHub Actions checks](https://github.com/soulsteads/soulsteads-agent-home/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/soulsteads/soulsteads-agent-home/actions/workflows/test.yml)
 
 <a id="what-you-can-do"></a>
+
+If you're moving a working setup out of Hermes or OpenClaw, preview the supported imports before changing tools. Keep reusable project instructions separate from the runtime's account, conversation history and live integrations. A team can version its review checklist and share the chosen files, with each agent retaining its own Home and permissions.
+
+*Part of [Soulsteads team agent infrastructure](https://github.com/soulsteads/soulsteads); no companion service is required.*
 
 ## Why Agent Home?
 
