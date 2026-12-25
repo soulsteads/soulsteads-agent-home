@@ -366,7 +366,7 @@ def parser():
     )
     native.add_argument("client", choices=NATIVE_CLIENTS, metavar="CLIENT", help="codex, opencode or pi")
     native.add_argument("--project", type=Path, metavar="DIR", help="Native client's working directory (default: current directory)")
-    vault = commands.add_parser("vault", help="Manage Home credentials in the Linux keyring")
+    vault = commands.add_parser("vault", help="Manage Home credentials in the OS keyring")
     vault_commands = vault.add_subparsers(dest="vault_command", required=True)
     put = vault_commands.add_parser("set", help="Add or rotate a credential without displaying it")
     put.add_argument("agent")

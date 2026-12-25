@@ -70,3 +70,24 @@ jobs:
           python -m unittest discover -s tests -v
       - run: python -m pip install .
       - run: soulsteads --help
+  macos-vault:
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install the candidate vault
+        run: |
+          set -euo pipefail
+          venv="$RUNNER_TEMP/soulsteads-keychain-venv"
+          python -m venv "$venv"
+          "$venv/bin/python" -m pip install ".[vault]"
+          "$venv/bin/soulsteads" --help >/dev/null
+      - name: Exercise the installed vault with a disposable macOS Keychain
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/soulsteads-keychain-venv/bin/python" -IB tests/qualify_macos_keychain.py
