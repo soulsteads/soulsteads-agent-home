@@ -16,6 +16,8 @@ trusted D-Bus user session and an existing, persistent, unlocked default keyring
 Soulsteads does not create an account, set up a daemon, or unlock a collection.
 Ordinary commands and unbound launches don't require this extra.
 
+### Store and use a credential
+
 With an existing Home named `helper`:
 
 ```sh

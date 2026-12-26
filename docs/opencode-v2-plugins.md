@@ -4,9 +4,13 @@
 
 These are standalone, opt-in plugins. Agent Home neither enables them nor edits global OpenCode settings. They add no Python CLI dependency, do not restore Home's legacy automatic-memory interception, and remain separate from the Home settings/learning model.
 
+Choose a plugin later according to what you want to configure: fixed profile memory, Codex-to-Headroom routing, or explicit model compatibility. Follow the native runtime requirements before enabling any plugin; upstream Hindsight is also a separate optional path.
+
 ## Choose the native runtime explicitly
 
 Use a separately installed, pinned native OpenCode client and private configuration. Plugin discovery requires a **directory** containing `index.js`; explicit module-file paths are skipped, even when `debug config` prints them. See [OpenCode plugin configuration](https://opencode.ai/docs/plugins/).
+
+### Confirm instruction loading independently
 
 Instruction loading is a separate requirement. OpenCode **2.0.23** normalizes `instructions` but its instruction plugin only discovers `AGENTS.md`; accepting an instruction path is not proof that its contents reach the model. Upstream [fixed configured instruction loading](https://github.com/anomalyco/opencode/commit/1e63a3bb73713ccaddd2c527e372ac79f2a72e4c). The [2.1.3 source](https://github.com/anomalyco/opencode/blob/bb25a2f4a3f3f04d7c344bec0c0574ea3510b3b1/packages/core/src/config/plugin/instruction.ts) contains that loader. A synthetic loopback request using 2.1.3 included both configured instruction canaries; the same 2.0.23 probe did not. The auxiliary title request intentionally has different instructions.
 

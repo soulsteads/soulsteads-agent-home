@@ -2,6 +2,8 @@
 
 [Back to the project overview](../README.md)
 
+Use this guide when you want to test a source checkout without replacing your installed release, inspect a Hermes profile, or start a native agent client in your own project.
+
 ### Set up the source CLI
 
 With Python 3.11 or newer and [uv](https://docs.astral.sh/uv/) installed, run

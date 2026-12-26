@@ -9,6 +9,8 @@ It does not create a Home, run an agent, or keep the two agents in sync in the
 background. Use [import-hermes](hermes-import.md) or
 [import-openclaw](openclaw-import.md) to create a new Home instead.
 
+Choose this workflow only if you want to keep the existing Home. A new import and a one-time sync are different operations.
+
 ## Preview and apply
 
 Pass the existing Home's name or path. For Hermes, point `--source` at its
@@ -28,10 +30,14 @@ The preview lists documents as `create`, `update`, `unchanged`, `missing`, or
 both versions before applying, or narrow the selection with `--file SOUL.md`
 (repeat `--file` to select more documents).
 
+### Apply the exact reviewed plan
+
 Run the same command with `--apply PLAN_ID`, substituting the `plan_id` from the
 preview. If the selected content or destination no longer matches, preview again.
 Apply requires a clean Git worktree when there are changes to write. Stop agents
 and editors that might write to either directory before applying.
+
+### Check the diff and record changes
 
 After applying, review the Home's Git status and unstaged diff, including new
 untracked files. Run `soulsteads commit helper`

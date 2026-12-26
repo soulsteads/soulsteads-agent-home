@@ -4,6 +4,8 @@
 
 This directory pins the **upstream** `@vectorize-io/hindsight-coding-agents` runtime. It does not add a memory engine to Agent Home, copy a personal plugin bundle, or change Home's default behavior. Installing these files does not activate a plugin or change an agent's configuration.
 
+Before activating any memory integration, distinguish a verified package identity from an authorized data flow. This guide takes you through the pinned package, an inactive installation and an explicit policy review in that order.
+
 ## Public source and integrity
 
 - Package: `@vectorize-io/hindsight-coding-agents@0.8.7`.
@@ -28,6 +30,8 @@ Preserve any previous installation instead of overwriting it. The selected plugi
 /absolute/private/installation/node_modules/@vectorize-io/hindsight-coding-agents
 ```
 
+### Point one native profile at the directory
+
 For OpenCode v2, configure that **directory**, not `index.js` or `dist/opencode2.js`. Explicit single-file configuration entries are skipped by the host. Configure only the intended native profile; do not run the upstream `install all` command or rewrite global agent settings as part of a scoped install.
 
 ## Policy and private configuration
@@ -35,6 +39,8 @@ For OpenCode v2, configure that **directory**, not `index.js` or `dist/opencode2
 Point `HINDSIGHT_CONFIG` at an explicitly selected private configuration file. Keep endpoints, tokens, bank routing, path mappings, identity, conversations and memory outside this repository. Credentials and native session stores remain owned by their existing systems.
 
 **Upstream defaults are not a safe migration policy.** The upstream runtime can automatically inject memory, import conversations/git history, shape bank configuration and update itself. A package version pin alone does not disable those behaviors. Review every effective setting and host permission before activation.
+
+### Example: a new inactive profile
 
 For a new, deliberately inactive configuration, the pinned upstream fields permit an example like:
 
@@ -53,6 +59,8 @@ For a new, deliberately inactive configuration, the pinned upstream fields permi
   "autoUpdate": false
 }
 ```
+
+### Review before activating or migrating
 
 This is an **inactive new-profile example**, not a replacement for an existing authorized configuration. During migration preserve existing enabled responsibilities and the same bank/scope, credentials, private settings and permissions. Do not disable authorized retention merely to pass a check, and do not inherit a newly enabled upstream default silently. Enable recall/injection, transcript retention, ingestion, bank administration and write-capable tools only within their separately approved scopes.
 

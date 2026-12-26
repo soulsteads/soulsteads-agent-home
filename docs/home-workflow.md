@@ -23,6 +23,8 @@ soulsteads create builder --runtime codex
 
 Use `--agents-dir /another/parent` before the subcommand to change the default parent. `--path` selects one explicit destination. Creation refuses an existing destination, a symlink destination, and a location inside another Git repository; it does not adopt existing agent files or read credentials.
 
+### Understand the files you own
+
 A new Home contains the following canonical content:
 
 | Path | Purpose |
@@ -35,6 +37,8 @@ A new Home contains the following canonical content:
 | `LEARNING.md` | Learning preferences. Learning is off by default. |
 | `workspace/` | Scratch space, ignored except for its placeholder. |
 | `soulsteads.json` | Home name, selected launch default, schema, and generated-file ownership hashes. |
+
+### What creation prepares automatically
 
 Native configuration for OpenCode, Pi, Codex, and Claude Code is also prepared, together with an initial local Git commit. New directories are owner-private and generated files are owner-readable only (executable installed skill files retain owner-only execute permission). No Git remote is added. The repository-local identity is `Soulsteads <soulsteads@localhost>`; global Git configuration is not changed.
 
@@ -57,6 +61,8 @@ opencode  # or pi, codex, or claude
 ```
 
 An agent argument can be a registered name or a path. Arguments after `--` are passed to the native runtime without a shell. Use `./helper` for a relative path rather than a name. `config helper --runtime codex` changes the launch default without removing other harnesses' files; use a clean tracked tree and review the resulting change. `config --sync` preserves unrelated supported native settings but refuses conflicting edits to content it owns. It does not reload an active session.
+
+### Work in a separate repository
 
 For a separate project, select it explicitly rather than copying Home files. Project support is adapter-specific. Codex and Claude Code put private Home identity and skill text in process arguments that other local users or process monitors may read. For those adapters, pass `--allow-context-in-argv` only if you accept that exposure; dry-run output redacts private context. Otherwise launch from the Home root.
 
@@ -83,6 +89,8 @@ soulsteads revert helper COMMIT_ID
 
 Without `-m`, `commit` creates a local message from the changed-file count. It needs no network or AI service and does not put file contents or names in that message. An explicit blank message is rejected. No safe changes means no new commit.
 
+### Keep selected workspace outputs
+
 With the current source CLI, include selected workspace outputs in local history
 by naming each file relative to the Home:
 
@@ -99,6 +107,8 @@ changing their ignore rules. Home records the selected bytes without Git clean
 filters. It rejects links, special files, paths inside nested repositories, and
 common credential and runtime-state paths.
 
+### Handle changes during a commit
+
 If an editor changes a selected file while Home stages and validates it, Home
 refuses the operation and preserves the existing Git staging and the editor’s
 current contents. A save after that validation remains in the worktree. Home
@@ -110,6 +120,8 @@ Git merge, cherry-pick, revert, or rebase before using `--workspace-file`.
 The managed-only commit path remains available for compatible operations.
 If Git reports an error after recording the commit, inspect its reported
 commit ID and `git status` before you try again.
+
+### Restore tracked files
 
 `soulsteads revert` accepts a hexadecimal ancestor commit ID, requires a clean
 Home, and creates a new commit restoring managed Home files. Workspace files
@@ -124,6 +136,8 @@ To restore it in place, save your current output first and run
 `git restore --source=COMMIT_ID -- workspace/reports/summary.txt`. This replaces
 the worktree file. Review the restored bytes and commit them explicitly if you
 want that version in Home’s history.
+
+### Keep private data outside Git
 
 Review contents before tracking them. Git history retains earlier versions
 after deletion, and ignore rules do not encrypt credentials or runtime state.

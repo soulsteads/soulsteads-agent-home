@@ -21,6 +21,18 @@ Use the source owner's account and an authorized source directory. Do not import
 somebody else's profile merely because you can read it. All examples below are
 generic placeholders. Never copy a real profile into this public source checkout.
 
+## Pick your workflow
+
+| Goal | Path |
+| --- | --- |
+| Inspect and create a portable new Home | [Inspect](#inspect-first), then [apply the reviewed plan](#apply-only-after-review) |
+| Read a Hermes profile in a fresh Codex session | [Review and run a selection](#review-and-run-an-explicit-hermes-selection-in-codex) |
+| Keep a link while working in the terminal | [Keep one link active](#keep-one-link-active-in-your-terminal) |
+| Connect a reviewed app-server client | [Launch a reviewed app-server](#launch-a-reviewed-codex-app-server) |
+| Check the result without running an agent | [Offline verification](#offline-verification) |
+
+These choices are not equivalent to moving a live agent. Review the exact input, destination, omissions and native runtime authority for the path you select.
+
 ## Install the optional importer
 
 Ordinary Soulsteads commands need only Python's standard library. Hermes uses
@@ -47,12 +59,17 @@ soulsteads import-hermes helper \
   --runtime opencode --path "$HOME/agents/helper"
 ```
 
-`--profile default` selects the source directory itself. A named profile selects
-`SOURCE/profiles/PROFILE`. The command does not use Hermes's active-profile
-selection or inherit a different profile silently. Source identifiers are matched
-exactly, including supported underscores; the new Home name remains a lowercase
-hyphenated slug. To import a separately located
-Hermes home, pass that directory as `--source` and select `--profile default`.
+### Choose the exact profile
+
+| Selection | Source directory |
+| --- | --- |
+| `--profile default` | The directory supplied as `--source`. |
+| A named profile | `SOURCE/profiles/PROFILE`. |
+| A separately located Hermes home | Pass that directory as `--source` and choose `--profile default`. |
+
+The command does not use Hermes's active-profile selection or inherit a different profile silently. Source identifiers match exactly, including supported underscores; the new Home name remains a lowercase hyphenated slug.
+
+### Read the review
 
 Review the JSON report locally. It describes selected files/skills, omissions,
 blockers, and required manual work without printing file contents, secret values,
@@ -272,13 +289,16 @@ permission, scheduled job, or external memory behavior is enabled.
 
 ### Actionable readiness
 
-The additive `compatibility.readiness` object keeps the existing compatibility
-`schema_version` and `findings` shape intact. Its fixed-ID `transfers` distinguish
-`planned`, `copied`, `missing_manual_setup`, `manual_setup`, `not_selected`,
-`not_configured`, and `not_transferred`. A preview reports selected portable files
-as `planned`; an applied import changes those entries to `copied` only after it
-writes them. `copied` means file transfer only, not that the target runtime loaded
-the file.
+The additive `compatibility.readiness` object keeps the existing compatibility `schema_version` and `findings` shape intact. Its fixed-ID `transfers` describe the import plan and result.
+
+| Report state | What to understand |
+| --- | --- |
+| `planned` | Selected portable files in the preview. |
+| `copied` | The importer wrote the selected files. This does not mean the destination runtime loaded them. |
+| `missing_manual_setup`, `manual_setup` | Inspect the report's manual prerequisites and required operator work. |
+| `not_selected`, `not_configured`, `not_transferred` | Not an activation claim; check the exact finding and its boundary. |
+
+### Runtime verification stays separate
 
 `runtime_status_values` lists `not_run`, `passed`, and `failed`. Import and preview
 always leave each exact `runtime_checks` entry at `not_run`. The importer has no
@@ -501,16 +521,17 @@ and absent from the Git index. Source files are size-bounded and rechecked befor
 returning success; unsafe links, hardlinks, special files, and changed bindings
 are refused. It does not repair files or relax permissions.
 
-JSON output contains fixed findings without Home/profile/skill names, paths,
-source text, or configuration values. `scope` is `offline-structural` and
-`activation_ready` is always `false`. `status` is:
+### Interpret the verification report
 
-- `passed`: the implemented structural checks passed.
-- `needs-review`: metadata parsing or portability/manual migration work remains.
-- `failed`: unsafe, missing, or malformed required structure was found.
+JSON output contains fixed findings without Home/profile/skill names, paths, source text or configuration values. `scope` is `offline-structural` and `activation_ready` is always `false`.
 
-Exit status is `1` for failed checks and `0` for either other status; automation
-must inspect the JSON status to distinguish `passed` from `needs-review`.
+| `status` | Exit code | Meaning |
+| --- | --- | --- |
+| `passed` | `0` | Implemented structural checks passed. |
+| `needs-review` | `0` | Metadata parsing or portability/manual migration work remains. |
+| `failed` | `1` | Unsafe, missing or malformed required structure. |
+
+Automation must inspect JSON status to distinguish `passed` from `needs-review`.
 Skill YAML validation uses the optional `hermes` extra. Without it, ordinary Home
 checks still run and skills are marked `needs-review`, not validated with a
 partial YAML parser. Skill portability warnings look for a limited set of

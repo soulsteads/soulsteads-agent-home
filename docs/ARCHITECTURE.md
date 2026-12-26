@@ -24,6 +24,8 @@ flowchart TD
 
 ## One portable definition, several native views
 
+Think of the Home as three layers: the editable definition, native projections of that definition, and the separately installed agent runtime. The first two are managed locally; the third owns actual execution.
+
 The Home is a standalone local Git repository. Its canonical, user-maintained
 identity and instructions are `USER.md`, `SOUL.md`, `AGENTS.md`, and curated
 `MEMORY.md`; `skills/` is the one portable skill tree. `soulsteads.json` records
