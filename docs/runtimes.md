@@ -75,7 +75,7 @@ launch default; changing it does not remove another harness's configuration.
 
 ```sh
 soulsteads create helper --runtime opencode
-cd ~/.soulsteads/agents/helper
+cd ~/.soulsteads/home/agents/helper
 opencode                  # or pi, codex, claude
 ```
 

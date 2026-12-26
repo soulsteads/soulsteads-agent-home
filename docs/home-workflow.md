@@ -8,11 +8,11 @@ Agent Home manages a standalone local Git repository. It does not install a runt
 
 ## Install from source
 
-With Python 3.11+, Git, and [uv](https://docs.astral.sh/uv/) installed, run `uv tool install .` from a checkout of this repository. For a wheel, source archive, or Debian package, see [installation](installation.md).
+With Python 3.11+, Git, and [uv](https://docs.astral.sh/uv/) installed, run `UV_TOOL_BIN_DIR="$HOME/.soulsteads/bin" uv tool install .` from a checkout of this repository. For a wheel, source archive, or Debian package, see [installation](installation.md).
 
 ## Create a Home
 
-Choose one supported harness and an agent name. The default destination is `~/.soulsteads/agents/<name>`:
+Choose one supported harness and an agent name. The current source default is `~/.soulsteads/home/agents/<name>`. For the published v0.4.0 CLI, specify `--agents-dir "$HOME/.soulsteads/home/agents"` before named-agent commands to use this new directory. Previous profiles are not moved or searched.
 
 ```sh
 soulsteads create helper --runtime opencode
@@ -52,7 +52,7 @@ soulsteads run helper
 `verify` performs offline structural checks and does not launch a runtime. `run` starts the selected runtime from the Home root. You can instead start the installed harness directly from that directory once its native files exist:
 
 ```sh
-cd "$HOME/.soulsteads/agents/helper"
+cd "$HOME/.soulsteads/home/agents/helper"
 opencode  # or pi, codex, or claude
 ```
 

@@ -10,6 +10,7 @@ from functools import partial
 from pathlib import Path
 
 from . import __version__
+from .paths import agents_dir
 from .runtimes import RUNTIMES
 
 
@@ -51,8 +52,8 @@ def parser():
     result.add_argument(
         "--agents-dir",
         type=Path,
-        default=Path.home() / ".soulsteads" / "agents",
-        help="Parent for agent names (default: ~/.soulsteads/agents)",
+        default=agents_dir(),
+        help="Parent for agent names (default: ~/.soulsteads/home/agents)",
     )
     commands = result.add_subparsers(dest="command", required=True)
     create = commands.add_parser(
@@ -391,7 +392,7 @@ def parser():
             default=Path(
                 os.environ.get(
                     "SOULSTEADS_HOME",
-                    Path.home() / ".soulsteads" / "agents" / "default",
+                    agents_dir() / "default",
                 )
             ),
             help="Agent Home to inspect or change (default: SOULSTEADS_HOME or the default agent Home)",
@@ -483,7 +484,7 @@ def parser():
         type=Path,
         default=Path(
             os.environ.get(
-                "SOULSTEADS_HOME", Path.home() / ".soulsteads" / "agents" / "default"
+                "SOULSTEADS_HOME", agents_dir() / "default"
             )
         ),
     )

@@ -19,7 +19,7 @@ Use `"$source_cli"` for the source examples below and in place of `soulsteads`
 when following their linked guides. In a new shell, set
 `source_cli="$HOME/.local/share/soulsteads-source/venv/bin/soulsteads"` again.
 To use the quickstart release, call its original launcher, usually
-`"$HOME/.local/bin/soulsteads"`.
+`"$HOME/.soulsteads/bin/soulsteads"`.
 
 ### Review a Hermes import
 
