@@ -27,9 +27,9 @@ Ordinary Soulsteads commands need only Python's standard library. Hermes uses
 YAML, so direct import also needs the maintained PyYAML parser:
 
 ```sh
-uv tool install 'soulsteads[hermes] @ git+https://github.com/soulsteads/soulsteads-agent-home.git'
+UV_TOOL_BIN_DIR="$HOME/.soulsteads/bin" uv tool install 'soulsteads[hermes] @ git+https://github.com/soulsteads/soulsteads-agent-home.git'
 # From this source checkout instead:
-uv tool install '.[hermes]'
+UV_TOOL_BIN_DIR="$HOME/.soulsteads/bin" uv tool install '.[hermes]'
 ```
 
 Use an isolated tool environment, not a system-wide Python installation. The

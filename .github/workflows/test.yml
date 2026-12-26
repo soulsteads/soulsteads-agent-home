@@ -31,7 +31,10 @@ jobs:
         run: |
           set -euo pipefail
           export TMPDIR="$(mktemp -d "${RUNNER_TEMP%/}/quickstart-ci.XXXXXXXX")"
-          export XDG_DATA_HOME="$TMPDIR/data" XDG_BIN_HOME="$TMPDIR/bin"
+          export HOME="$TMPDIR/home" XDG_DATA_HOME="$TMPDIR/data"
+          mkdir -m 700 "$HOME"
+          unset SOULSTEADS_BIN_DIR XDG_BIN_HOME
+          bin="$HOME/.soulsteads/bin"
           started=$SECONDS
           bash -n install.sh
           curl -fsSL --proto '=https' --proto-redir '=https' \
@@ -39,20 +42,24 @@ jobs:
           elapsed=$((SECONDS - started))
           printf 'Release download to installed CLI: %s seconds\n' "$elapsed"
           test "$elapsed" -lt 300
-          test -L "$XDG_BIN_HOME/soulsteads"
+          test -L "$bin/soulsteads"
+          test ! -e "$HOME/.local/bin/soulsteads"
+          test ! -e "$HOME/.soulsteads/home"
+          test "$(stat -c %a "$bin")" = 700
+          grep -F "$HOME/.soulsteads/home/agents" "$TMPDIR/onboarding.log"
           ! grep -F 'Example home:' "$TMPDIR/onboarding.log"
-          "$XDG_BIN_HOME/soulsteads" --help
-          "$XDG_BIN_HOME/soulsteads" create my-agent --runtime opencode --path "$TMPDIR/my-agent"
-          test -f "$TMPDIR/my-agent/AGENTS.md"
-          git -C "$TMPDIR/my-agent" rev-parse --verify HEAD
-          "$XDG_BIN_HOME/soulsteads" verify "$TMPDIR/my-agent"
-          before=$(readlink "$XDG_BIN_HOME/soulsteads")
+          "$bin/soulsteads" --help
+          "$bin/soulsteads" --agents-dir "$HOME/.soulsteads/home/agents" create my-agent --runtime opencode
+          test -f "$HOME/.soulsteads/home/agents/my-agent/AGENTS.md"
+          git -C "$HOME/.soulsteads/home/agents/my-agent" rev-parse --verify HEAD
+          "$bin/soulsteads" verify "$HOME/.soulsteads/home/agents/my-agent"
+          before=$(readlink "$bin/soulsteads")
           if cat install.sh | bash; then
             echo "Expected refusal to replace installed launcher" >&2
             exit 1
           fi
-          test "$(readlink "$XDG_BIN_HOME/soulsteads")" = "$before"
-          cat install.sh | PATH="$XDG_BIN_HOME:$PATH" bash -s -- --installed | tee "$TMPDIR/check.log"
+          test "$(readlink "$bin/soulsteads")" = "$before"
+          cat install.sh | PATH="$bin:$PATH" bash -s -- --installed | tee "$TMPDIR/check.log"
           demos=("$TMPDIR"/soulsteads-agent-home.*)
           test "${#demos[@]}" -eq 1
           report="${demos[0]}/verification.json"

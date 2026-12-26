@@ -9,7 +9,7 @@ keyring. It doesn't create a Home file or fall back to plaintext.
 
 ## Set up and use
 
-Install the `vault` extra from the source checkout (`uv tool install '.[vault]'`
+Install the `vault` extra from the source checkout (`UV_TOOL_BIN_DIR="$HOME/.soulsteads/bin" uv tool install '.[vault]'`
 or `python -m pip install '.[vault]'` in your virtual environment). You need a
 trusted D-Bus user session and an existing, persistent, unlocked default keyring
 (such as GNOME Keyring). Set up and unlock the keyring using your OS tools;

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from . import core, mounts
+from .paths import agents_dir
 
 MAX_FILE = 2 * 1024 * 1024
 MAX_TOTAL = 64 * 1024 * 1024
@@ -865,7 +866,7 @@ def _import_target(name, path, base, source, selected, workspace):
     target = _absolute(
         path
         if path is not None
-        else (Path(base) if base is not None else Path.home() / ".soulsteads/agents") / name
+        else (Path(base) if base is not None else agents_dir()) / name
     )
     protected = tuple(dict.fromkeys(root for root in (_absolute(source), selected, workspace) if root))
     for root in protected:
