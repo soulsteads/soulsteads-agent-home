@@ -4,10 +4,10 @@
 
 Home stores explicit portable intent in `soulsteads.json` as `shared_settings`.
 Use `soulsteads config ./helper --shared-json '<JSON object>'` to replace it.
-The command refreshes native files transactionally; changing the selected
-harness and every actual Home-managed launch also refresh the selected harness.
-Dry-run previews do not publish changes. Identity, skills, Hindsight and learning
+The command refreshes native files; changing the selected harness and every actual Home-managed launch also refreshes the selected harness. See the [publication contract](publication-contract.md): publication is atomic per file, not one cross-file transaction. Dry-run previews do not publish changes. Identity, skills, Hindsight and learning
 retain their dedicated adapters and commands.
+
+## Choose a portable setting
 
 | Canonical field | Codex | OpenCode | Pi | Claude Code |
 | --- | --- | --- | --- | --- |
@@ -21,6 +21,8 @@ must be configured natively; Home does not guess equivalence. Provider definitio
 credentials, environment expansion, remote MCP authentication and advanced options
 remain native. A provider name does not create its credentials or authorize spend.
 Hindsight uses `--hindsight-url`, not a shared server named `hindsight`.
+
+### Configure and check one Home
 
 Example (generic values; use an installed server and native provider):
 

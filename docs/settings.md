@@ -23,10 +23,14 @@ soulsteads settings get --home /path/to/home --runtime codex --key @model
 soulsteads settings get --home /path/to/home --runtime codex --key /sandbox_mode
 ```
 
+### Understand the catalog result
+
 The catalog separates its own `catalog_revision` from a caller-supplied observed
 harness version. Supplying `--version` does not run the harness or certify every
 setting for that version. Known fields receive conservative shape checks;
 advanced native fields are not a complete versioned schema validation.
+
+### Select the key you intend to change
 
 Common aliases are deliberately limited:
 

@@ -2,6 +2,10 @@
 
 **[Agent Home](../README.md)**  /  [All guides](guide.md)
 
+**For operators:** stop external editors and native readers before refreshing managed configuration. Each file is published atomically, but a multi-file refresh is not a transaction. If an error reports partial publication, inspect the Home before retrying; it is not a completed rollback.
+
+## How sync publishes files
+
 Native sync holds the cooperative lock on the initially opened Home and retains
 that root descriptor through admission and publication. Bounded configuration
 content reads are relative to that descriptor, so replacing the pathname cannot

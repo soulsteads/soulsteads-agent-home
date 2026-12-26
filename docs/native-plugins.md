@@ -12,6 +12,8 @@ a Home's identity and skills instead.
 
 ## Locate the package
 
+### Find a matching installation
+
 Use a checkout or installation that includes these assets. From a source
 checkout, use the absolute path to `soulsteads/assets/native-plugins` as the
 marketplace root. For a wheel installation, use the same Python environment
@@ -21,6 +23,8 @@ that installed `soulsteads` to locate it:
 market=$(python3 -c 'from importlib.resources import files; print(files("soulsteads").joinpath("assets", "native-plugins"))')
 plugin="$market/plugins/soulsteads-agent-home"
 ```
+
+### Check the CLI and permissions
 
 Put the `soulsteads` CLI from the same checkout or installation on the harness's
 PATH. Without shell access, run `soulsteads verify --no-credential-check helper`

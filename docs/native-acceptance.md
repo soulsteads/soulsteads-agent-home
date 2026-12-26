@@ -77,22 +77,20 @@ editors or all Git and native processes.
 
 ## Reviewed skill edits in external harnesses
 
-A Linux rehearsal used a disposable Home with learning set to `propose` and a
-synthetic skill containing a unique shipment code. Pi 1.6.0 read the original
-code in a model turn. The installed Home CLI previewed and applied one change.
-A fresh Codex 0.171.0 session returned the revised code with a local model.
-A separate Codex session ran `soulsteads skill review .` with the skill name
-inside its read-only sandbox and returned the same review ID as an independent
-operator preview. The second proposal left the skill untouched.
+### Observed results from a bounded Linux rehearsal
 
-OpenCode 2.4.0 and Claude Code 2.1.330 each returned the revised code in a
-fresh session with the skill file explicitly referenced. Requests to the local
-Qwen2.5-1.5B-Instruct model included both the Home learning policy and the new
-skill body. OpenCode also called its native `skill` tool for the correct skill;
-the completed tool result contained the revised body. A separate OpenCode run
-without the explicit reference timed out. On a command-recall question, the
-small model in Claude Code suggested an invalid `--review-id` flag. Preview
-takes no ID; only apply takes `--apply REVIEW_ID`.
+This check used a disposable Home with learning set to `propose`, a synthetic skill containing a unique shipment code, and a local model. The installed Home CLI previewed and applied one correction.
+
+| Client | Observed result and limit |
+| --- | --- |
+| Pi 1.6.0 | Read the original code in a model turn. |
+| Codex 0.171.0 | A fresh session returned the revised code. A separate read-only session ran `soulsteads skill review .` with the skill name and returned the operator's same review ID; the second proposal left files untouched. |
+| OpenCode 2.4.0 | Returned the revised code with the file explicitly referenced and called the native `skill` tool for the correct skill. The completed tool result contained the revised body. A run without the explicit reference timed out. |
+| Claude Code 2.1.330 | Returned the revised code with the file explicitly referenced. On a command-recall question, the small model suggested the invalid `--review-id` flag. |
+
+Requests from OpenCode and Claude Code to local Qwen2.5-1.5B-Instruct included the Home learning policy and new skill body. Preview takes no ID; only apply takes `--apply REVIEW_ID`.
+
+### Reproduce with your own disposable Home
 
 To repeat the check, install the candidate CLI, create a disposable Home and
 install a synthetic skill with a unique response in its body. Ask Pi for the
@@ -113,6 +111,8 @@ check. `passed` for a runtime check requires direct evidence from the target
 runtime; use `failed` only for an observed failure. Static configuration, file
 presence, mocked tests, a successful import, or a network/permission setting cannot
 establish provider identity, route ownership, tool availability, or isolation.
+
+### Acceptance checklist
 
 Run these checks only in a disposable, private target environment with synthetic
 content. Keep detailed evidence private and outside the public report.

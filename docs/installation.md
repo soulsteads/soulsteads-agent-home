@@ -7,6 +7,15 @@ other Soulsteads product. To run an agent later, install and sign in to the
 [agent tool you choose](runtimes.md). The Codex example farther down has its own
 requirements.
 
+## Choose an installation method
+
+| Method | Best for |
+| --- | --- |
+| [One-command install](#one-command-install) | A normal private CLI installation. |
+| [Exact artifact](#install-an-exact-artifact) | A reviewed wheel or source archive. |
+| [Platform archive](#platform-archives) | An offline installation for your platform. |
+| [Debian package](#debian-package) | A package-manager installation. |
+
 ## One-command install
 
 Run this in Bash on a machine with Python 3.11+, Git, `curl`, and [`uv`](https://docs.astral.sh/uv/getting-started/installation/):
@@ -15,7 +24,15 @@ Run this in Bash on a machine with Python 3.11+, Git, `curl`, and [`uv`](https:/
 (set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
 ```
 
-The script downloads the pinned v0.4.0 release wheel from GitHub, matching Homebrew, verifies its SHA-256, and installs it in a private per-user environment. It checks and prints the installed CLI version before publishing the launcher. Run `soulsteads --version` after following any PATH instructions. It puts the `soulsteads` launcher under `~/.local/bin` (or `XDG_BIN_HOME`), without replacing an existing launcher. It does not create a Home, log into a model, launch an agent, or start a service. If it prints an `export PATH` command, run it, then [create your own Home](../README.md#get-started).
+### What gets installed
+
+The script downloads the pinned v0.4.0 release wheel from GitHub, matching Homebrew, verifies its SHA-256, and installs it in a private per-user environment. With the current installer, the `soulsteads` launcher is published under `~/.local/bin` (or `XDG_BIN_HOME`) without replacing an existing launcher.
+
+### Verify the CLI
+
+The installer checks and prints the CLI version before publishing the launcher. If it prints an `export PATH` command, run that command, then run `soulsteads --version`. [Create your own Home](../README.md#get-started) as a separate step. Installation does not create a Home, log into a model, run an agent or start a service.
+
+### Optional offline developer check
 
 For developer checks only, `bash install.sh --installed` uses the existing CLI to create a temporary example and writes its offline verification report. “Needs review” means some offline checks could not be completed; see the report for details. Remove the printed example directory when the check is done.
 
@@ -99,6 +116,8 @@ This example uses the separately installed and signed-in Codex CLI on PATH.
 Install the `settings` extra for Codex TOML edits (`tomlkit`); normal Home
 commands do not need it. Home does not install Codex or supply credentials.
 
+### Create a Home and set your model
+
 Create a new canonical Home. Set the model to one your existing Codex account
 supports; the name below is a placeholder, not a required model:
 
@@ -106,6 +125,8 @@ supports; the name below is a placeholder, not a required model:
 soulsteads create packer --runtime codex --path "$PWD/packer" --no-skills
 soulsteads config ./packer --shared-json '{"model":"YOUR_SUPPORTED_CODEX_MODEL"}'
 ```
+
+### Add identity and a task
 
 Edit `packer/SOUL.md` and `packer/USER.md` with your agent identity and project.
 Install a reviewed local skill directory containing `SKILL.md` and its referenced
@@ -121,11 +142,15 @@ soulsteads run ./packer --dry-run
 soulsteads run ./packer
 ```
 
+### Check a real result
+
 Complete Codex's explicit trust step for the Home itself, not just its workspace.
 Without trust, native project configuration may be ignored even when skills are
 listed. Ask Codex to read the installed skill and its reference, compute an output
 from the input, write it under `workspace/`, and read it back. Inspect the artifact
 yourself. A successful offline `verify` alone does not prove native task success.
+
+### Work in a separate project
 
 For an explicitly selected project, use `run ./packer --project /absolute/project
 --allow-context-in-argv`. This consent exposes Home identity/skill text in process
@@ -151,6 +176,8 @@ soulsteads verify ./packer
 soulsteads log ./packer
 soulsteads run ./packer
 ```
+
+### What a successful recovery restores
 
 The first two commands are expected to report the malformed configuration.
 Replace `BASELINE_COMMIT_ID` with the reviewed hexadecimal ancestor ID.

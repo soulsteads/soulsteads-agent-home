@@ -7,6 +7,18 @@ tools, permissions, approvals and integrations. There is no Soulsteads prompt
 interceptor, memory daemon or required launcher. Global harness configuration and
 authentication remain active; a Home is not a sandbox.
 
+## Find your workflow
+
+| I want to… | Read |
+| --- | --- |
+| Understand what Home prepares | [Capability matrix](#capability-matrix), [instructions and skills](#instructions-and-skills) |
+| Run or refresh a Home | [Direct launch and refresh](#direct-launch-and-refresh) |
+| Work in another Git project | [Separate-project launch](#separate-project-launch) |
+| Configure learning or update a skill | [Learning configuration](#learning-configuration), [review a skill](#review-one-skill-change-across-harnesses) |
+| Connect optional memory | [Explicit Hindsight tools](#explicit-hindsight-tools), [automatic Hindsight memory](#automatic-hindsight-memory) |
+| Use the native Soulsteads harness or Messaging | [Native harness preview](#soulsteads-native-harness---runtime-soulsteads-optional), [Messaging](#launch-through-messaging) |
+| Check version-specific behavior | [Verification boundaries](#verification-boundaries), [opt-in version probe](#opt-in-version-probe) |
+
 ## Capability matrix
 
 Soulsteads compiles one portable definition into native files. Canonical Markdown
@@ -50,6 +62,8 @@ target names, document contents or connection values.
 
 ## Direct launch and refresh
 
+### Run an existing native client
+
 Use `soulsteads run-native CLIENT` with `codex`, `opencode` or `pi` to start
 the executable on your `PATH` from your current shell. You can also run the
 client's executable directly. `--project DIR` sets the client's working
@@ -63,6 +77,8 @@ select the exact session in that same native client and state location. The
 client determines what happens when a session is missing. Where a required
 account or session is unavailable, resolve it in the native client before
 continuing. An unavailable executable produces a launch error.
+
+### Run a managed Home
 
 To apply a selected agent definition, use a managed launch. `run HOME` uses an
 existing Agent Home, while `run-hermes` reviews a selected Hermes profile for
@@ -92,6 +108,8 @@ are passed as explicit per-process overrides and can take precedence over the
 project's model, provider or MCP settings. See [separate-project launch](#separate-project-launch) and
 [current native acceptance](native-acceptance.md) for the per-harness mechanisms,
 versioned qualification and limits.
+
+### Refresh native files and verify
 
 After editing canonical identity or curated memory, refresh before a new session:
 
@@ -391,6 +409,8 @@ These are Home callback limits, not Hindsight server settings or limits on
 explicit native MCP calls. Status reports whether the credential is present in
 the current CLI environment; it does not test the service or native approval.
 
+### What automatic memory transfers
+
 The native adapters check recall and retention separately. Recall-only sessions
 do not cache completed replies, fetch session messages for retention, or invoke
 retain callbacks. Retention-only sessions still capture the prompt but do not
@@ -399,6 +419,8 @@ processed by these adapters. Pi discards a cached reply if retention is disabled
 before settlement; OpenCode rechecks retention after awaiting session messages
 and before consuming the returned replies. These are automatic-memory controls,
 not a restriction on separately invoked native MCP tools.
+
+### Native hook and extension wiring
 
 Native wiring:
 
@@ -421,6 +443,8 @@ Native wiring:
   pending/deferred responses, and tool/error/aborted replies are excluded. These
   surfaces were checked against maintained **1.5.2 source**; historical 1.4.0
   identity/project loader receipts do not qualify this new lifecycle integration.
+
+### Activation and session requirements
 
 The adapters invoke `soulsteads memory-hook`, so the installed CLI must be on the
 harness's PATH. No required launcher, daemon, installer, npm package, runtime
@@ -446,6 +470,8 @@ are not filtered. This opt-in authorizes that prompt/reply transfer, independent
 of the learning mode. Hook network calls use the environment credential directly;
 native MCP tool-invocation approval does not separately gate these hook HTTP calls.
 
+### Private callback state
+
 Pending prompts live in `0700` `.runtime/hindsight/` with `0600` files named by
 hashed runtime/session IDs. This directory is ignored by Git. The raw prompt is
 cleared before the first retention attempt; duplicate callbacks do not retry it,
@@ -453,6 +479,8 @@ even if the service timed out after receiving it. Bank changes invalidate pendin
 turns, and prompts older than 24 hours are ineligible. Unfinished prompts can remain
 in private storage until replaced or manually removed; expiry is not disk erasure.
 No competing durable `MEMORY.md` copy or background ingestion is created.
+
+### Failure behavior and limits
 
 The helper implements bounded MCP initialization, JSON/SSE responses and session
 headers using the Python standard library. It refuses HTTP redirects, keeps TLS
@@ -487,11 +515,18 @@ MCP connectivity, instruction following, resume and compaction. No paid model ca
 or private-agent imports are required for the ordinary test suite. Runtime APIs
 and configuration schemas change; qualify a new release before claiming parity.
 
-Current versioned acceptance and its limits are recorded in
-[native acceptance](native-acceptance.md). The following earlier investigation
-receipts are retained as historical context, not acceptance of a newer candidate.
-That native configuration qualification used OpenCode 1.19.4 and 2.1.3, Pi
-`@earendil-works/pi-coding-agent` 1.4.0, Codex CLI 0.157.1 and Claude Code 2.1.270:
+### Historical native loader evidence
+
+Current versioned acceptance and its limits are recorded in [native acceptance](native-acceptance.md). The earlier investigation below is historical context, not acceptance of a newer candidate.
+
+| Harness | Version tested |
+| --- | --- |
+| OpenCode | 1.19.4 and 2.1.3 |
+| Pi | `@earendil-works/pi-coding-agent` 1.4.0 |
+| Codex CLI | 0.157.1 |
+| Claude Code | 2.1.270 |
+
+**What the specific probes observed**
 
 - OpenCode `debug config` accepted the project instructions and Hindsight config;
   `debug skill` discovered both Home starter skills. A native `run` request sent
@@ -646,6 +681,8 @@ returns a non-executable descriptor without creating private copies. See the
 No adapter copies Home-wide authentication/session directories or writes
 project/global config. Selected relative skill assets are copied verbatim.
 
+### Review private context exposure before launch
+
 **Private argv consent:** Codex and Claude place the selected Home context in
 process arguments, which may be readable by other local users or process
 monitors even when Home files are private. These project adapters refuse to run
@@ -692,21 +729,17 @@ through native CLI overrides; see [shared settings](shared-settings.md).
 
 ### Qualification and limits
 
-For separate-project OpenCode launches that rely on Home identity and memory,
-use the tested OpenCode 2.6.4. In a synthetic task, all seven main requests
-included the configured Home identity and approved memory, and the native
-client called the approved MCP tool. OpenCode 2.0.23 omitted the configured
-identity and memory from all ten main tool-bearing requests in the
-corresponding trial. It completed the task after reading the leased files
-separately. The Home dry run previews the inputs it prepares. Confirm the
-installed version and what reaches a main request. [OpenCode 2.6.4 release](https://github.com/anomalyco/opencode/releases/tag/v2.6.4)
+The table and notes below are bounded historical checks, not a guarantee for every current client build.
 
-Pi 1.8.0 used the leased Home skill with its default project trust state in a
-separate-project trial. After the owner gave native approval for that project
-with `--approve`, Pi used the same-named project skill and read that skill's
-supporting file. Review the project's native resources before granting Pi
-approval, then verify which skill and supporting file Pi uses in a fresh
-session.
+| Runtime and version | Observed separate-project behavior |
+| --- | --- |
+| OpenCode 2.6.4 | In a synthetic task, all seven main requests included Home identity and approved memory; the native client called the approved MCP tool. |
+| OpenCode 2.0.23 | All ten main tool-bearing requests omitted the configured identity and memory. The client still completed the task after reading leased files separately. |
+| Pi 1.8.0 | Used the leased Home skill under default project trust. After native `--approve`, used the same-named project skill and read its supporting file. |
+
+For OpenCode requests relying on Home identity and memory, use the tested [OpenCode 2.6.4 release](https://github.com/anomalyco/opencode/releases/tag/v2.6.4). Dry-run previews prepared inputs; confirm the installed version and what reaches a main request. Review native resources before granting Pi project approval, then test which skill and supporting file it uses in a fresh session.
+
+#### Additional request and loader fixtures
 
 The focused project tests exercise deterministic arguments, environment handling,
 context markers, no-shell behavior and unchanged Home/project state. Independent native request
@@ -721,6 +754,8 @@ qualification. The new leased handoff was separately checked with OpenCode 1.19.
 Home source replacement after preparation did not change loaded identity, skill
 or project markers; Pi also loaded a relative skill asset from the leased copy.
 This does not certify inference, bank persistence, resume or compaction.
+
+#### Verify your chosen client
 
 For a local check, use a disposable Home and project, inspect the redacted dry run,
 and confirm what the selected native harness loads before using private content.
@@ -869,6 +904,8 @@ Use an absolute store directory outside the Home for a local registry and omit
 `--token-env`. Remote registries use HTTPS or loopback HTTP. Bindings live under
 the Home's private `.runtime/` directory and store the token variable name.
 
+### Submit a proposal
+
 In a fresh session, the native learning guidance tells the harness to call
 `soulsteads skill learn . shipping` with the same JSON fields as `skill review`.
 With learning enabled and an active binding, Home stages the approved registry
@@ -888,6 +925,8 @@ permissions govern whether the harness can run the command and reach the store.
   available while disabling automatic submissions for that skill.
 - Use `soulsteads skill bind . shipping --off` to return that skill to local
   review.
+
+### Review and adopt one release
 
 A Skillstore reviewer can inspect and decide the proposal from the registry CLI
 or through a configured
