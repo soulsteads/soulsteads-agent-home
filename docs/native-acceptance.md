@@ -84,7 +84,7 @@ This check used a disposable Home with learning set to `propose`, a synthetic sk
 | Client | Observed result and limit |
 | --- | --- |
 | Pi 1.6.0 | Read the original code in a model turn. |
-| Codex 0.171.0 | A fresh session returned the revised code. A separate read-only session ran `soulsteads skill review .` with the skill name and returned the operator's same review ID; the second proposal left files untouched. |
+| Codex 0.171.0 | A fresh session returned the revised code. A separate read-only session ran `soulsteads skill review .` with the skill name and returned the operator's same review ID; the second proposal left the active skill untouched. |
 | OpenCode 2.4.0 | Returned the revised code with the file explicitly referenced and called the native `skill` tool for the correct skill. The completed tool result contained the revised body. A run without the explicit reference timed out. |
 | Claude Code 2.1.330 | Returned the revised code with the file explicitly referenced. On a command-recall question, the small model suggested the invalid `--review-id` flag. |
 
