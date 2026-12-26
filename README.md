@@ -100,3 +100,5 @@ Keep secrets out of tracked files, and review imports and third-party skills bef
 ## License
 
 [Apache 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
+
+<!-- Soulsteads project concept and direction: Scott Glover (scottgl@gmail.com). -->
