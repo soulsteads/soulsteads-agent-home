@@ -4,7 +4,7 @@
 
 [英語版 README](README.md) が正式な参照先です。翻訳への更新反映が遅れることがあります。
 
-<!-- English source: README.md at 92fe69f84c0045f853dfc55868492442003203d9 (blob c61cda5421edc8cbc3935ba5a030540b9f6e262f). -->
+<!-- English source: README.md at 3d90d3e32ad7d273faab45782574ece3158b9ca5 (blob 8691004818e7a324c79a8dea891948365f9584de). -->
 
 ![Agent Home：エージェントの設定を持ち運ぶ](assets/masthead.svg)
 
@@ -56,12 +56,12 @@ Python 3.11+、Git、`curl`、[`uv`](https://docs.astral.sh/uv/getting-started/i
 インストーラーはサンプル Home を作成せず、ユーザーアカウントに `soulsteads` を追加します。`export PATH` コマンドが表示されたら、先に実行してください。その後、自分の Home を作成します。
 
 ```bash
-soulsteads create helper --runtime opencode
+soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
 ```
 
-`~/.soulsteads/agents/helper` にある `SOUL.md` を編集して、エージェントの役割を設定します。OpenCode をインストールしてログインしたら、`soulsteads run helper` で起動します。
+`~/.soulsteads/home/agents/helper` にある `SOUL.md` を編集して、エージェントの役割を設定します。OpenCode をインストールしてログインしたら、`soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper` で起動します。
 
-クイックスタートでは Homebrew と同じ固定リリース v0.4.0 をインストールします。`soulsteads --version` で確認できます。このリリースにはレビュー済み Hermes インポート、直接起動、スキルの変更案の却下が含まれます。ランタイム固有の機能で必要になる任意の依存関係については[インストールガイド](docs/installation.md)を参照してください。
+クイックスタートでは Homebrew と同じ固定リリース v0.4.0 をインストールします。v0.4.0 では上記のエージェントディレクトリを明示的に指定してください。現在のソースでは移行や旧パスへのフォールバックなしで、それが既定値になります。`soulsteads --version` で確認できます。このリリースにはレビュー済み Hermes インポート、直接起動、スキルの変更案の却下が含まれます。ランタイム固有の機能で必要になる任意の依存関係については[インストールガイド](docs/installation.md)を参照してください。
 
 <a id="create-an-agent"></a>
 [必要なものとその他のインストール方法](docs/installation.md) · [Home の作成、編集、起動](docs/home-workflow.md)

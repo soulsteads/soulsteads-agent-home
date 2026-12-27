@@ -88,10 +88,12 @@ native Codex. Both require explicit selection. See
 
 New Homes contain native files for all four harnesses. `--runtime` selects only the
 launch default; changing it does not remove another harness's configuration.
+The explicit agent directory below works with published v0.4.0 and current
+source (which now uses that directory by default).
 
 ```sh
-soulsteads create helper --runtime opencode
-cd ~/.soulsteads/agents/helper
+soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
+cd ~/.soulsteads/home/agents/helper
 opencode                  # or pi, codex, claude
 ```
 

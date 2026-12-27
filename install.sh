@@ -20,7 +20,8 @@ Usage: bash install.sh [--installed]
 Install the pinned Agent Home release for your user account. No runtime,
 model, or login is needed. Requires Python 3.11+, Git, curl, uv and access to
 GitHub. Creates a private CLI environment under XDG_DATA_HOME (or
-~/.local/share) and a no-clobber launcher under XDG_BIN_HOME (or ~/.local/bin).
+~/.local/share) and a no-clobber launcher under SOULSTEADS_BIN_DIR,
+XDG_BIN_HOME, or ~/.soulsteads/bin (in that order).
 It does not create or change any Homes.
 
 For developer checks, --installed uses the existing CLI on PATH to verify a
@@ -48,10 +49,10 @@ else
   "$python" -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
     die 'Python 3.11 or newer is required.'
   data=${XDG_DATA_HOME:-"$HOME/.local/share"}/soulsteads-agent-home
-  bin=${XDG_BIN_HOME:-"$HOME/.local/bin"}
-  [[ $data == /* && $bin == /* ]] || die 'XDG_DATA_HOME and XDG_BIN_HOME must be absolute paths.'
+  bin=${SOULSTEADS_BIN_DIR:-${XDG_BIN_HOME:-"$HOME/.soulsteads/bin"}}
+  [[ $data == /* && $bin == /* ]] || die 'XDG_DATA_HOME and the bin directory must be absolute paths.'
   launcher="$bin/soulsteads"
-  [[ ! -e $launcher && ! -L $launcher ]] || die "Launcher already exists: $launcher (use --installed or choose a separate XDG_BIN_HOME)."
+  [[ ! -e $launcher && ! -L $launcher ]] || die "Launcher already exists: $launcher (use --installed or choose a separate SOULSTEADS_BIN_DIR or XDG_BIN_HOME)."
 fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/soulsteads-agent-home.XXXXXXXX")
@@ -74,7 +75,33 @@ with open(sys.argv[1], "rb") as artifact:
 if actual != sys.argv[2]:
     sys.exit("Release wheel checksum mismatch; refusing to install.")
 PY
-  mkdir -p -- "$data" "$bin"
+  # The shared executable directory is private and must not resolve through
+  # a symlink (including any of its parents). Never chmod an existing path.
+  "$python" - "$bin" <<'PY_BIN'
+import os
+import stat
+import sys
+from pathlib import Path
+
+target = Path(sys.argv[1])
+uid = os.getuid()
+if target == Path("/") or ".." in target.parts:
+    sys.exit("Unsafe launcher directory.")
+for directory in reversed((target, *target.parents)):
+    try:
+        info = directory.lstat()
+    except FileNotFoundError:
+        directory.mkdir(mode=0o700)
+        info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid not in (uid, 0):
+        sys.exit("Launcher directory must not be a symlink or owned by another user.")
+    sticky_system_parent = directory != target and info.st_uid == 0 and bool(info.st_mode & stat.S_ISVTX)
+    if info.st_mode & 0o022 and not sticky_system_parent:
+        sys.exit("Launcher directory and its parents must not be writable by other users.")
+if info.st_uid != uid:
+    sys.exit("Launcher directory must belong to the installing user.")
+PY_BIN
+  mkdir -p -- "$data"
   install=$(mktemp -d "$data/install.XXXXXXXX")
   install=$(cd "$install" && pwd -P)
   uv --no-config --no-python-downloads venv --python "$python" "$install/venv"
@@ -102,7 +129,7 @@ PY
     *":$bin:"*) ;;
     *) printf 'To use soulsteads from this shell: export PATH=%q:$PATH\n' "$bin" ;;
   esac
-  printf 'Next: %q create my-agent --runtime opencode\n' "$cli"
+  printf 'Next: %q --agents-dir %q create my-agent --runtime opencode\n' "$cli" "$HOME/.soulsteads/home/agents"
   return
 fi
 

@@ -4,7 +4,7 @@
 
 O [README em inglês](README.md) é a referência oficial; esta tradução pode não acompanhar todas as atualizações.
 
-<!-- English source: README.md at 92fe69f84c0045f853dfc55868492442003203d9 (blob c61cda5421edc8cbc3935ba5a030540b9f6e262f). -->
+<!-- English source: README.md at 3d90d3e32ad7d273faab45782574ece3158b9ca5 (blob 8691004818e7a324c79a8dea891948365f9584de). -->
 
 ![Agent Home: mantenha seu agente portátil](assets/masthead.svg)
 
@@ -56,12 +56,12 @@ Com Python 3.11+, Git, `curl` e [`uv`](https://docs.astral.sh/uv/getting-started
 O instalador adiciona `soulsteads` à sua conta sem criar um Home de exemplo. Caso mostre um comando `export PATH`, execute-o primeiro. Em seguida, crie seu próprio Home:
 
 ```bash
-soulsteads create helper --runtime opencode
+soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
 ```
 
-Edite `SOUL.md` em `~/.soulsteads/agents/helper` para definir uma função para o agente. Depois de instalar o OpenCode e fazer login, inicie-o com `soulsteads run helper`.
+Edite `SOUL.md` em `~/.soulsteads/home/agents/helper` para definir uma função para o agente. Depois de instalar o OpenCode e fazer login, inicie-o com `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper`.
 
-O início rápido instala a versão fixada v0.4.0, igual à do Homebrew. Execute `soulsteads --version` para confirmar. Esta versão inclui importações revisadas do Hermes, inicialização direta e rejeição de rascunhos de habilidades. Consulte o [guia de instalação](docs/installation.md) para dependências opcionais de recursos específicos do ambiente de execução.
+O início rápido instala a versão fixada v0.4.0, igual à do Homebrew. Com a v0.4.0, use o diretório de agentes explícito acima; o código-fonte atual o usa por padrão, sem migração nem retorno ao caminho antigo. Execute `soulsteads --version` para confirmar. Esta versão inclui importações revisadas do Hermes, inicialização direta e rejeição de rascunhos de habilidades. Consulte o [guia de instalação](docs/installation.md) para dependências opcionais de recursos específicos do ambiente de execução.
 
 <a id="create-an-agent"></a>
 [Requisitos e outras formas de instalar](docs/installation.md) · [Crie, edite e inicie um Home](docs/home-workflow.md)

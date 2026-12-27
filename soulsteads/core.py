@@ -16,6 +16,8 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Final
 
+from .paths import agents_dir
+
 
 class HomeError(Exception):
     """Raised when an agent home cannot be safely operated on."""
@@ -840,7 +842,7 @@ def create(
         Path(path)
         if path is not None
         else (
-            Path(base) if base is not None else Path.home() / ".soulsteads" / "agents"
+            Path(base) if base is not None else agents_dir()
         )
         / name
     )
@@ -871,7 +873,16 @@ def create(
             {"name": name}, None, "LEARNING.md" in rendered
         )
         rendered[native_harness.FILE] = text
-    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # pathlib's parents=True uses the process umask on intermediate
+    # directories. Create only missing parents with private permissions.
+    missing = []
+    ancestor = target.parent
+    while not ancestor.exists():
+        missing.append(ancestor)
+        ancestor = ancestor.parent
+    for directory in reversed(missing):
+        directory.mkdir(mode=0o700, exist_ok=True)
+    target.parent.mkdir(mode=0o700, exist_ok=True)
     _private_dir(target)
     try:
         from .templates import DOCUMENTS, SKILL_MAINTENANCE, STARTER

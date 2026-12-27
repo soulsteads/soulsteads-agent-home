@@ -4,7 +4,7 @@
 
 El [README en inglés](README.md) es la referencia oficial; esta traducción puede tardar en incorporar actualizaciones.
 
-<!-- English source: README.md at 92fe69f84c0045f853dfc55868492442003203d9 (blob c61cda5421edc8cbc3935ba5a030540b9f6e262f). -->
+<!-- English source: README.md at 3d90d3e32ad7d273faab45782574ece3158b9ca5 (blob 8691004818e7a324c79a8dea891948365f9584de). -->
 
 ![Agent Home: conserva la portabilidad de tu agente](assets/masthead.svg)
 
@@ -56,12 +56,12 @@ Con Python 3.11+, Git, `curl` y [`uv`](https://docs.astral.sh/uv/getting-started
 El instalador añade `soulsteads` a tu cuenta sin crear un Home de ejemplo. Si muestra un comando `export PATH`, ejecútalo primero. Después crea tu propio Home:
 
 ```bash
-soulsteads create helper --runtime opencode
+soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
 ```
 
-Edita `SOUL.md` en `~/.soulsteads/agents/helper` para asignar un rol al agente. Una vez instalado OpenCode y con la sesión iniciada, arráncalo con `soulsteads run helper`.
+Edita `SOUL.md` en `~/.soulsteads/home/agents/helper` para asignar un rol al agente. Una vez instalado OpenCode y con la sesión iniciada, arráncalo con `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper`.
 
-La guía rápida instala la versión fijada v0.4.0, igual que Homebrew. Ejecuta `soulsteads --version` para confirmarlo. Esta versión incluye importaciones de Hermes revisadas, inicio directo y rechazo de borradores de habilidades. Consulta la [guía de instalación](docs/installation.md) para conocer las dependencias opcionales de las funciones específicas de cada entorno de ejecución.
+La guía rápida instala la versión fijada v0.4.0, igual que Homebrew. Con v0.4.0, usa el directorio de agentes explícito indicado arriba; el código fuente actual lo usa de forma predeterminada, sin migración ni rutas alternativas antiguas. Ejecuta `soulsteads --version` para confirmarlo. Esta versión incluye importaciones de Hermes revisadas, inicio directo y rechazo de borradores de habilidades. Consulta la [guía de instalación](docs/installation.md) para conocer las dependencias opcionales de las funciones específicas de cada entorno de ejecución.
 
 <a id="create-an-agent"></a>
 [Requisitos y otras formas de instalación](docs/installation.md) · [Crear, editar e iniciar un Home](docs/home-workflow.md)
