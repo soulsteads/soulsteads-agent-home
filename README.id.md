@@ -4,7 +4,7 @@
 
 [README berbahasa Inggris](README.md) adalah rujukan resmi; terjemahan ini mungkin belum memuat pembaruan terbaru.
 
-<!-- English source: README.md at 92fe69f84c0045f853dfc55868492442003203d9 (blob c61cda5421edc8cbc3935ba5a030540b9f6e262f). -->
+<!-- English source: README.md at 3d90d3e32ad7d273faab45782574ece3158b9ca5 (blob 8691004818e7a324c79a8dea891948365f9584de). -->
 
 ![Agent Home: Pertahankan portabilitas agen Anda](assets/masthead.svg)
 
@@ -56,12 +56,12 @@ Setelah Python 3.11+, Git, `curl`, dan [`uv`](https://docs.astral.sh/uv/getting-
 Penginstal menambahkan `soulsteads` ke akun Anda tanpa membuat Home contoh. Jika menampilkan perintah `export PATH`, jalankan terlebih dahulu. Kemudian buat Home Anda sendiri:
 
 ```bash
-soulsteads create helper --runtime opencode
+soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
 ```
 
-Sunting `SOUL.md` di `~/.soulsteads/agents/helper` untuk memberi peran pada agen. Setelah OpenCode terpasang dan Anda sudah login, jalankan dengan `soulsteads run helper`.
+Sunting `SOUL.md` di `~/.soulsteads/home/agents/helper` untuk memberi peran pada agen. Setelah OpenCode terpasang dan Anda sudah login, jalankan dengan `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper`.
 
-Panduan cepat memasang rilis tetap v0.4.0, sama dengan Homebrew. Jalankan `soulsteads --version` untuk memastikan versinya. Rilis ini mendukung impor Hermes yang ditinjau, peluncuran langsung, dan penolakan draf keterampilan. Lihat [panduan instalasi](docs/installation.md) untuk dependensi opsional yang dibutuhkan fitur khusus runtime.
+Panduan cepat memasang rilis tetap v0.4.0, sama dengan Homebrew. Untuk v0.4.0, gunakan direktori agen eksplisit di atas; kode sumber saat ini menggunakannya secara bawaan tanpa migrasi atau kembali ke jalur lama. Jalankan `soulsteads --version` untuk memastikan versinya. Rilis ini mendukung impor Hermes yang ditinjau, peluncuran langsung, dan penolakan draf keterampilan. Lihat [panduan instalasi](docs/installation.md) untuk dependensi opsional yang dibutuhkan fitur khusus runtime.
 
 <a id="create-an-agent"></a>
 [Persyaratan dan cara instalasi lain](docs/installation.md) · [Buat, sunting, dan jalankan Home](docs/home-workflow.md)

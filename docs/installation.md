@@ -26,11 +26,11 @@ Run this in Bash on a machine with Python 3.11+, Git, `curl`, and [`uv`](https:/
 
 ### What gets installed
 
-The script downloads the pinned v0.4.0 release wheel from GitHub, matching Homebrew, verifies its SHA-256, and installs it in a private per-user environment. With the current installer, the `soulsteads` launcher is published under `~/.local/bin` (or `XDG_BIN_HOME`) without replacing an existing launcher.
+The script downloads the pinned v0.4.0 release wheel from GitHub, matching Homebrew, verifies its SHA-256, and installs it in a private per-user environment. The `soulsteads` launcher is published under `~/.soulsteads/bin` by default, or an absolute `SOULSTEADS_BIN_DIR` or `XDG_BIN_HOME` override, in that order. It refuses to replace an existing launcher. The private Python environment remains installation data under `XDG_DATA_HOME` or `~/.local/share`, not configuration.
 
 ### Verify the CLI
 
-The installer checks and prints the CLI version before publishing the launcher. If it prints an `export PATH` command, run that command, then run `soulsteads --version`. [Create your own Home](../README.md#get-started) as a separate step. Installation does not create a Home, log into a model, run an agent or start a service.
+The installer checks and prints the CLI version before publishing the launcher. If it prints an `export PATH` command, run that command, then run `soulsteads --version`. [Create your own Home](../README.md#get-started) as a separate step. Current source creates named profiles under `~/.soulsteads/home/agents/<name>`; the pinned v0.4.0 CLI needs the explicit `--agents-dir "$HOME/.soulsteads/home/agents"` option for that root. No old profiles are moved or searched. Installation does not create a Home, log into a model, run an agent or start a service.
 
 ### Optional offline developer check
 
@@ -103,7 +103,12 @@ The command builds the wheel from source, installs its payload under
 `/usr/lib/python3/dist-packages` in `soulsteads-agent-home`, generates the
 `/usr/bin/soulsteads` entry point, and smoke-tests an extracted package from an
 isolated `HOME` and `PYTHONPATH`. The package depends on Python 3.11+ and Git;
-its Hermes, settings, and Linux vault extras are Debian `Recommends`.
+its Hermes, settings, and Linux vault extras are Debian `Recommends`. Agent
+Home has no system service or global configuration file; system packaging
+does not create active configuration in `/etc/soulsteads/home/` or create
+profiles for anybody. The package-managed command remains in `/usr/bin`,
+and each invoking user's private profile/config root is the same as for the
+source CLI. Never put mutable Home repositories or runtime state under `/etc`.
 
 The Debian version is derived from the built wheel's release version. It
 preserves prerelease and epoch ordering; Python local version labels (such as

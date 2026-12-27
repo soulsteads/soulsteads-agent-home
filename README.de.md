@@ -4,7 +4,7 @@
 
 Die [englische README](README.md) ist maßgeblich; diese Übersetzung kann bei Aktualisierungen hinterherhinken.
 
-<!-- English source: README.md at 92fe69f84c0045f853dfc55868492442003203d9 (blob c61cda5421edc8cbc3935ba5a030540b9f6e262f). -->
+<!-- English source: README.md at 3d90d3e32ad7d273faab45782574ece3158b9ca5 (blob 8691004818e7a324c79a8dea891948365f9584de). -->
 
 ![Agent Home: Agenten portabel halten](assets/masthead.svg)
 
@@ -56,12 +56,12 @@ Installiere Python 3.11+, Git, `curl` und [`uv`](https://docs.astral.sh/uv/getti
 Der Installer fügt deinem Benutzerkonto `soulsteads` hinzu, ohne ein Beispiel-Home anzulegen. Wird ein Befehl `export PATH` angezeigt, führe ihn zuerst aus. Erstelle anschließend dein eigenes Home:
 
 ```bash
-soulsteads create helper --runtime opencode
+soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
 ```
 
-Bearbeite `SOUL.md` in `~/.soulsteads/agents/helper`, um deinem Agenten eine Rolle zu geben. Sobald OpenCode installiert ist und du angemeldet bist, starte es mit `soulsteads run helper`.
+Bearbeite `SOUL.md` in `~/.soulsteads/home/agents/helper`, um deinem Agenten eine Rolle zu geben. Sobald OpenCode installiert ist und du angemeldet bist, starte es mit `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper`.
 
-Der Schnellstart installiert die festgelegte Version v0.4.0, entsprechend Homebrew. Überprüfe dies mit `soulsteads --version`. Diese Version umfasst geprüfte Hermes-Importe, direkten Start und das Ablehnen von Fähigkeitsentwürfen. Optionale Abhängigkeiten für laufzeitspezifische Funktionen findest du in der [Installationsanleitung](docs/installation.md).
+Der Schnellstart installiert die festgelegte Version v0.4.0, entsprechend Homebrew. Verwende bei v0.4.0 das oben angegebene explizite Agentenverzeichnis; der aktuelle Quellcode verwendet es standardmäßig, ohne Migration oder Rückfall auf alte Pfade. Überprüfe dies mit `soulsteads --version`. Diese Version umfasst geprüfte Hermes-Importe, direkten Start und das Ablehnen von Fähigkeitsentwürfen. Optionale Abhängigkeiten für laufzeitspezifische Funktionen findest du in der [Installationsanleitung](docs/installation.md).
 
 <a id="create-an-agent"></a>
 [Voraussetzungen und alternative Installationswege](docs/installation.md) · [Home erstellen, bearbeiten und starten](docs/home-workflow.md)

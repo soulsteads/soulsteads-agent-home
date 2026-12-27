@@ -4,7 +4,7 @@
 
 [英文 README](README.md) 是权威版本；译文可能滞后于更新。
 
-<!-- English source: README.md at 92fe69f84c0045f853dfc55868492442003203d9 (blob c61cda5421edc8cbc3935ba5a030540b9f6e262f). -->
+<!-- English source: README.md at 3d90d3e32ad7d273faab45782574ece3158b9ca5 (blob 8691004818e7a324c79a8dea891948365f9584de). -->
 
 ![Agent Home：让智能体随身迁移](assets/masthead.svg)
 
@@ -56,12 +56,12 @@ Agent Home 将指令、可复用技能和笔记存放于你掌控的文件夹中
 安装程序将 `soulsteads` 添加到你的账户，不会创建示例 Home。如果显示 `export PATH` 命令，请先运行它，再创建自己的 Home：
 
 ```bash
-soulsteads create helper --runtime opencode
+soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
 ```
 
-编辑 `~/.soulsteads/agents/helper` 中的 `SOUL.md`，给智能体设定角色。安装并登录 OpenCode 后，使用 `soulsteads run helper` 启动。
+编辑 `~/.soulsteads/home/agents/helper` 中的 `SOUL.md`，给智能体设定角色。安装并登录 OpenCode 后，使用 `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper` 启动。
 
-快速入门安装固定的 v0.4.0 版本，与 Homebrew 一致。运行 `soulsteads --version` 确认。此版本支持经审查的 Hermes 导入、直接启动和拒绝技能草稿。运行时特定功能所需的可选依赖请参阅[安装指南](docs/installation.md)。
+快速入门安装固定的 v0.4.0 版本，与 Homebrew 一致。使用 v0.4.0 时，请显式指定上述智能体目录；当前源码默认使用该目录，不迁移旧数据，也不会回退到旧路径。运行 `soulsteads --version` 确认。此版本支持经审查的 Hermes 导入、直接启动和拒绝技能草稿。运行时特定功能所需的可选依赖请参阅[安装指南](docs/installation.md)。
 
 <a id="create-an-agent"></a>
 [所需条件及其他安装方式](docs/installation.md) · [创建、编辑和启动 Home](docs/home-workflow.md)

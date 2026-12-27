@@ -4,7 +4,7 @@
 
 Le [README en anglais](README.md) fait foi ; cette traduction peut ne pas intégrer les dernières mises à jour.
 
-<!-- English source: README.md at 92fe69f84c0045f853dfc55868492442003203d9 (blob c61cda5421edc8cbc3935ba5a030540b9f6e262f). -->
+<!-- English source: README.md at 3d90d3e32ad7d273faab45782574ece3158b9ca5 (blob 8691004818e7a324c79a8dea891948365f9584de). -->
 
 ![Agent Home : gardez votre agent portable](assets/masthead.svg)
 
@@ -56,12 +56,12 @@ Une fois Python 3.11+, Git, `curl` et [`uv`](https://docs.astral.sh/uv/getting-s
 Le programme d’installation ajoute `soulsteads` à votre compte sans créer de Home d’exemple. S’il affiche une commande `export PATH`, exécutez-la d’abord. Créez ensuite votre propre Home :
 
 ```bash
-soulsteads create helper --runtime opencode
+soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
 ```
 
-Modifiez `SOUL.md` dans `~/.soulsteads/agents/helper` pour attribuer un rôle à votre agent. Une fois OpenCode installé et la connexion établie, lancez-le avec `soulsteads run helper`.
+Modifiez `SOUL.md` dans `~/.soulsteads/home/agents/helper` pour attribuer un rôle à votre agent. Une fois OpenCode installé et la connexion établie, lancez-le avec `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper`.
 
-Le démarrage rapide installe la version épinglée v0.4.0, identique à celle de Homebrew. Exécutez `soulsteads --version` pour confirmer. Cette version inclut les imports Hermes soumis à revue, le lancement direct et le rejet des brouillons de compétences. Consultez le [guide d’installation](docs/installation.md) pour les dépendances facultatives nécessaires aux fonctions propres à chaque environnement d’exécution.
+Le démarrage rapide installe la version épinglée v0.4.0, identique à celle de Homebrew. Avec v0.4.0, utilisez le répertoire d’agents explicite indiqué ci-dessus ; le code source actuel l’utilise par défaut, sans migration ni retour à l’ancien emplacement. Exécutez `soulsteads --version` pour confirmer. Cette version inclut les imports Hermes soumis à revue, le lancement direct et le rejet des brouillons de compétences. Consultez le [guide d’installation](docs/installation.md) pour les dépendances facultatives nécessaires aux fonctions propres à chaque environnement d’exécution.
 
 <a id="create-an-agent"></a>
 [Prérequis et autres méthodes d’installation](docs/installation.md) · [Créer, modifier et lancer un Home](docs/home-workflow.md)
