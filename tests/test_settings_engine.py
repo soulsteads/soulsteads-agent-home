@@ -112,8 +112,10 @@ class SettingsFormatTests(unittest.TestCase):
     def test_jsonc_rejects_malformed_documents(self):
         with self.assertRaises(HomeError):
             parse_jsonc("{ broken }")
-        with self.assertRaises(HomeError):
+        with self.assertRaisesRegex(HomeError, "^invalid JSON/JSONC settings$") as caught:
             parse_jsonc('{"x":1,"x":2}')
+        self.assertIs(type(caught.exception.__cause__), ValueError)
+        self.assertEqual(str(caught.exception.__cause__), "duplicate JSON object key")
 
     def test_catalog_versions_and_capabilities(self):
         self.assertEqual(catalog("codex")["capabilities"]["reasoning"], True)

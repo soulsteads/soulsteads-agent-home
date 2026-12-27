@@ -85,9 +85,6 @@ def parse_jsonc(text: str) -> Any:
         def reject_constant(value):
             raise ValueError(f"invalid JSON constant {value}")
 
-        def reject_duplicates(pairs):
-            return unique_object_pairs(pairs, duplicate_error=lambda _key: ValueError("duplicate JSON object key"))
-
         def finite_float(value):
             parsed = float(value)
             if not math.isfinite(parsed):
@@ -98,7 +95,7 @@ def parse_jsonc(text: str) -> Any:
             _jsonc_clean(text),
             parse_constant=reject_constant,
             parse_float=finite_float,
-            object_pairs_hook=reject_duplicates,
+            object_pairs_hook=unique_object_pairs,
         )
     except HomeError:
         raise
