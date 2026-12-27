@@ -17,6 +17,7 @@ from . import core, publication
 from .hermes_import import _identity, _open_dir
 from .memory_automation import CALLBACK_DEFAULTS, effective_policy, validate
 from .native_config import _open_relative_dir, _read, _verify_root, validate_hindsight
+from ._platform.platform_json_pairs import unique_object_pairs
 
 MAX_EVENT = 262144
 MAX_TEXT = CALLBACK_DEFAULTS["turn_text_bytes"]
@@ -25,12 +26,7 @@ MAX_CONTEXT = CALLBACK_DEFAULTS["recall_context_chars"]
 
 def _json(raw):
     def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError("duplicate field")
-            result[key] = value
-        return result
+        return unique_object_pairs(items, duplicate_error=lambda _key: ValueError("duplicate field"))
 
     def constant(_):
         raise ValueError("invalid JSON constant")

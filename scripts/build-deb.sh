@@ -59,6 +59,7 @@ shopt -s nullglob
 wheels=("$wheel_dir"/*.whl)
 (( ${#wheels[@]} == 1 )) || { echo 'expected exactly one wheel' >&2; exit 1; }
 wheel=${wheels[0]}
+python3 -I -B "$ROOT/scripts/verify-platform-components.py" --wheel "$wheel" >&2
 
 # Extract only the wheel's Python payload, rejecting links and traversal entries.
 python3 -I - "$wheel" "$stage/usr/lib/python3/dist-packages" <<'PY'

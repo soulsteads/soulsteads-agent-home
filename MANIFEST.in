@@ -1,0 +1,3 @@
+include platform-components.pin.json
+include scripts/verify-platform-components.py
+recursive-include soulsteads/_platform *.py components.json

@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from .core import HomeError
+from ._platform.platform_json_pairs import unique_object_pairs
 
 _JSONC_LINE_END = re.compile(r"[\r\n]")
 
@@ -85,12 +86,7 @@ def parse_jsonc(text: str) -> Any:
             raise ValueError(f"invalid JSON constant {value}")
 
         def reject_duplicates(pairs):
-            result = {}
-            for key, value in pairs:
-                if key in result:
-                    raise ValueError("duplicate JSON object key")
-                result[key] = value
-            return result
+            return unique_object_pairs(pairs, duplicate_error=lambda _key: ValueError("duplicate JSON object key"))
 
         def finite_float(value):
             parsed = float(value)

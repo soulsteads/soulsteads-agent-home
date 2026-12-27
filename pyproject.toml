@@ -26,6 +26,7 @@ include = ["soulsteads*"]
 
 [tool.setuptools.package-data]
 soulsteads = [
+    "_platform/components.json",
     "assets/opencode-v2/*.mjs",
     "assets/opencode-v2/package.json",
     "assets/opencode-v2/*/index.js",

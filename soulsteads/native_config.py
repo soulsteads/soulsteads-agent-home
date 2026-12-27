@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from . import core
 from .hermes_import import _identity, _open_dir
 from .runtimes import CODEX_BEGIN, CODEX_END, IDENTITY_FILES, digest, render_all
+from ._platform.platform_json_pairs import unique_object_pairs
 
 MAX_FILE_BYTES = 1024 * 1024
 
@@ -160,12 +161,7 @@ class _NativeSnapshot:
 
 def _json(text):
     def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError("duplicate JSON key")
-            result[key] = value
-        return result
+        return unique_object_pairs(items, duplicate_error=lambda _key: ValueError("duplicate JSON key"))
 
     def constant(value):
         raise ValueError("nonstandard JSON constant")

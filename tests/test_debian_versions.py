@@ -23,7 +23,7 @@ class DebianVersionTests(unittest.TestCase):
         for folder in ('soulsteads',):
             shutil.copytree(ROOT / folder, fixture / folder,
                             ignore=shutil.ignore_patterns('__pycache__'))
-        for name in ('LICENSE', 'NOTICE', 'README.md'):
+        for name in ('LICENSE', 'NOTICE', 'README.md', 'platform-components.pin.json'):
             shutil.copyfile(ROOT / name, fixture / name)
         shutil.copytree(ROOT / 'scripts', fixture / 'scripts')
         manifest = (ROOT / 'pyproject.toml').read_text()
