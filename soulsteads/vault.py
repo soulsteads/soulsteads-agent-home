@@ -8,6 +8,7 @@ from contextlib import closing, contextmanager
 from hashlib import sha256
 
 from .core import HomeError
+from ._platform.platform_json_pairs import unique_object_pairs
 
 MAX_VALUE_BYTES = 16 * 1024
 _ALIAS = re.compile(r"[a-z][a-z0-9_-]{0,63}")
@@ -77,10 +78,7 @@ def _validate_login(fields):
 
 def _parse_login(data):
     def unique_fields(pairs):
-        fields = dict(pairs)
-        if len(fields) != len(pairs):
-            raise ValueError("duplicate login field")
-        return fields
+        return unique_object_pairs(pairs, duplicate_error=lambda _key: ValueError("duplicate login field"))
 
     text = _decode_value(data)
     try:

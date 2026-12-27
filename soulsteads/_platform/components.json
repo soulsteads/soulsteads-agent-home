@@ -1,0 +1,19 @@
+{
+  "components": {
+    "python-debian-version": {
+      "bytes": 1737,
+      "file": "platform_debian_version.py",
+      "sha256": "caa2db01483e072aeec7d3f98fe95d71152389121385cdfee2a012a1ed5bb1b8",
+      "source": "tooling/platform_debian_version.py"
+    },
+    "python-json-pairs": {
+      "bytes": 1152,
+      "file": "platform_json_pairs.py",
+      "sha256": "9cadd308ef8495b11461e7dffcff07e9fbeeb88dbacdd0fa3b4f0fceac36a9c3",
+      "source": "tooling/platform_json_pairs.py"
+    }
+  },
+  "repository": "https://github.com/soulsteads/soulsteads-platform",
+  "schema_version": 1,
+  "source_commit": "d036642ebb17d26dd33fc299cff35f9639c768e2"
+}

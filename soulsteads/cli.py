@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import __version__
 from .runtimes import RUNTIMES
+from ._platform.platform_json_pairs import unique_object_pairs
 
 
 NATIVE_CLIENTS = ("codex", "opencode", "pi")
@@ -523,12 +524,7 @@ def _settings_json(text, description):
     """Reject ambiguous objects and non-JSON numeric constants at ingress."""
 
     def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError(f"{description} contains duplicate JSON object keys")
-            result[key] = value
-        return result
+        return unique_object_pairs(items, duplicate_error=lambda _key: ValueError(f"{description} contains duplicate JSON object keys"))
 
     def constant(_value):
         raise ValueError(f"{description} must contain finite JSON values")

@@ -34,11 +34,14 @@ jobs:
           work=$(cd "$work" && pwd -P)
           trap 'rm -rf -- "$work"' EXIT
           unset PYTHONPATH
+          python3 -B tests/test_platform_components.py
+          python3 -B scripts/verify-platform-components.py
           uv build --python 3.12 --out-dir "$work/dist"
           wheel=("$work/dist/"*.whl)
           sdist=("$work/dist/"*.tar.gz)
           test "${#wheel[@]}" -eq 1 && test -f "${wheel[0]}" || exit 1
           test "${#sdist[@]}" -eq 1 && test -f "${sdist[0]}" || exit 1
+          python3 -B scripts/verify-platform-components.py --wheel "${wheel[0]}" --sdist "${sdist[0]}"
           cd "$work"
           for kind in wheel sdist; do
             case $kind in

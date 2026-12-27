@@ -11,16 +11,12 @@ from . import core
 from .capabilities import for_runtime
 from .hermes_import import Snapshot, _absolute
 from .runtimes import RUNTIMES, SKILL_LINKS, render
+from ._platform.platform_json_pairs import unique_object_pairs
 
 
 def _json(raw):
     def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError("duplicate JSON key")
-            result[key] = value
-        return result
+        return unique_object_pairs(items, duplicate_error=lambda _key: ValueError("duplicate JSON key"))
 
     def constant(value):
         raise ValueError("nonstandard JSON constant")
