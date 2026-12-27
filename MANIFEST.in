@@ -1,3 +1,7 @@
 include platform-components.pin.json
 include scripts/verify-platform-components.py
 recursive-include soulsteads/_platform *.py components.json
+
+# Development-only checkout; the generated runtime bundle is included above.
+prune platform
+exclude .gitmodules

@@ -44,15 +44,20 @@ class PlatformComponentsTests(unittest.TestCase):
             root = Path(temp)
             wheel = root / "test.whl"
             sdist = root / "test.tar.gz"
-            for bad in (False, True):
+            extras = {"submodule": "platform/LICENSE", "gitmodules": ".gitmodules", "git-metadata": ".git/config"}
+            for bad in (None, "tamper", *extras):
                 with zipfile.ZipFile(wheel, "w") as archive:
                     for name, content in expected.items():
-                        archive.writestr(f"{WHEEL_PACKAGE}/_platform/{name}", content + (b"x" if bad and name == "platform_json_pairs.py" else b""))
+                        archive.writestr(f"{WHEEL_PACKAGE}/_platform/{name}", content + (b"x" if bad == "tamper" and name == "platform_json_pairs.py" else b""))
+                    if bad in extras:
+                        archive.writestr(extras[bad], b"unexpected")
                 with tarfile.open(sdist, "w:gz") as archive:
                     files = {f"{PACKAGE}/_platform/{name}": content for name, content in expected.items()}
                     files["platform-components.pin.json"] = pin
+                    if bad in extras:
+                        files[extras[bad]] = b"unexpected"
                     for name, content in files.items():
-                        if bad and name.endswith("platform_json_pairs.py"):
+                        if bad == "tamper" and name.endswith("platform_json_pairs.py"):
                             content += b"x"
                         info = tarfile.TarInfo(f"fixture/{name}")
                         info.size = len(content)

@@ -1,7 +1,7 @@
 {
-  "exporter_commit": "f9efef3e5ef0945962360a83533f7fa8f66d9d33",
-  "manifest_sha256": "9dae9da453d0c927b9790639d8c1b557dd4351065534d1ddfaebad06e0ff72f5",
+  "exporter_commit": "ea2e08ec4a86508fa34d7a32b639c0ee8504b59a",
+  "manifest_sha256": "02a2237176be3ff448779361d3e0e8d496f8dcd2c9f51531f675c4e702c05c04",
   "repository": "https://github.com/soulsteads/soulsteads-platform",
   "schema_version": 1,
-  "source_commit": "d036642ebb17d26dd33fc299cff35f9639c768e2"
+  "source_commit": "ea2e08ec4a86508fa34d7a32b639c0ee8504b59a"
 }

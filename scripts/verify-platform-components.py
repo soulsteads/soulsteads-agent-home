@@ -77,6 +77,8 @@ def verify_source(root=ROOT):
 
 def verify_wheel(path, payloads):
     with zipfile.ZipFile(path) as archive:
+        check(not any(PurePosixPath(info.filename).parts[:1] in {("platform",), (".gitmodules",), (".git",)}
+                      for info in archive.infolist()))
         prefix = f"{WHEEL_PACKAGE}/_platform/"
         members = [info for info in archive.infolist() if info.filename.startswith(prefix) and not info.is_dir()]
         check(len(members) == len(payloads) and {info.filename for info in members} == {prefix + name for name in payloads})
@@ -93,6 +95,7 @@ def verify_sdist(path, payloads, pin_bytes):
         found = {}
         for info in archive:
             parts = PurePosixPath(info.name).parts
+            check(parts[1:2] not in {("platform",), (".gitmodules",), (".git",)})
             suffix = "/".join(parts[1:])
             if suffix not in expected:
                 check(not suffix.startswith(f"{SOURCE_PACKAGE}/_platform/"))

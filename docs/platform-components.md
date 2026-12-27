@@ -4,24 +4,58 @@ The `_platform` directory inside `soulsteads/` is a generated source bundle, not
 
 The independent `platform-components.pin.json` records the reviewed public Platform source commit, manifest digest and exporter commit. Do not update the pin from a changed bundle; review the new source and record the expected digest independently. The product includes Platform's Apache-2.0 notice.
 
-To regenerate, start from a trusted local checkout of the public [Soulsteads Platform repository](https://github.com/soulsteads/soulsteads-platform) with the pinned source and exporter commits available. Use the exporter at `f9efef3e5ef0945962360a83533f7fa8f66d9d33`:
+The development checkout has a fixed public Git submodule at `platform/`. It
+records the same source commit as the generated component manifest. The
+submodule is never packaged or accessed by the installed CLI. Ordinary source
+archives, wheels and Debian packaging use the verified committed snapshots
+without Git or a separate Platform install.
+
+## Verify a development checkout
+
+From a fresh trusted product checkout, run:
 
 ```bash
-python3 -B tooling/component_bundle.py export \
-  --source /path/to/soulsteads-platform \
-  --commit d036642ebb17d26dd33fc299cff35f9639c768e2 \
+bash scripts/verify-platform-checkout.sh
+```
+
+The script first checks the canonical Git submodule declaration and reviewed
+gitlink before fetching the exact public commit over HTTPS without credentials.
+It then verifies the committed generated bundle using the pinned Platform
+consumer verifier, followed by the product's independent artifact verifier.
+CI runs this before using the generated helpers. For an already initialized
+checkout, use the offline verifier directly:
+
+```bash
+python3 -B platform/tooling/component_bundle.py verify-consumer \
+  --consumer . \
+  --bundle soulsteads/_platform \
+  --commit ea2e08ec4a86508fa34d7a32b639c0ee8504b59a \
   --component python-debian-version \
   --component python-json-pairs \
-  --output /path/to/new-component-bundle
-python3 -B tooling/component_bundle.py verify \
-  --bundle /path/to/new-component-bundle \
-  --commit d036642ebb17d26dd33fc299cff35f9639c768e2 \
-  --manifest-sha256 9dae9da453d0c927b9790639d8c1b557dd4351065534d1ddfaebad06e0ff72f5
+  --manifest-sha256 02a2237176be3ff448779361d3e0e8d496f8dcd2c9f51531f675c4e702c05c04
+python3 -I -B scripts/verify-platform-components.py
 ```
 
-After verification, review the generated files and proposed independent pin update together. Copy only the exact bundle into the package; do not mix component versions or edit generated helpers. The existing package workflow verifies the source pin and the bytes carried in the actual wheel and source distribution, in addition to product-owned native and packaging tests:
+## Update reviewed components
+
+Review the new Platform source revision independently; update the gitlink,
+generated bundle, manifest pin and CI's reviewed literals together. Export
+only the selected components from the reviewed commit in the local Platform
+checkout to a new directory outside that checkout. The
+[Platform component distribution guide](https://github.com/soulsteads/soulsteads-platform/blob/ea2e08ec4a86508fa34d7a32b639c0ee8504b59a/docs/component-distribution.md)
+explains the export and verification commands. Never edit generated helper
+files or silently update the pin to match changed bundle contents.
+
+## Verify release artifacts without Git
+
+After building a wheel and source distribution, verify the actual output
+files with the product's independent source and archive check:
 
 ```bash
-python3 -B scripts/verify-platform-components.py
-python3 -B scripts/verify-platform-components.py --wheel dist/your-package.whl --sdist dist/your-package.tar.gz
+python3 -I -B scripts/verify-platform-components.py \
+  --wheel dist/your-package.whl --sdist dist/your-package.tar.gz
 ```
+
+This check refuses mismatched component bytes, the full Platform development
+checkout and Git metadata in the package artifacts. The product package
+workflow also runs product-owned installation and behavior tests.
