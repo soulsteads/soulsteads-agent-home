@@ -15,6 +15,12 @@ jobs:
       PYTHONPYCACHEPREFIX: /tmp/soulsteads-pycache
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - name: Verify pinned Platform source checkout
+        shell: bash
+        run: bash scripts/verify-platform-checkout.sh
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
