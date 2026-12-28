@@ -50,7 +50,7 @@ Agent Home 将指令、可复用技能和笔记存放于你掌控的文件夹中
 安装 Python 3.11+、Git、`curl` 和 [`uv`](https://docs.astral.sh/uv/getting-started/installation/) 后，在 Bash 中运行以下命令。无需克隆仓库或登录模型：
 
 ```bash
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
 安装程序将 `soulsteads` 添加到你的账户，不会创建示例 Home。如果显示 `export PATH` 命令，请先运行它，再创建自己的 Home：

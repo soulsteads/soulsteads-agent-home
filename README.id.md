@@ -50,7 +50,7 @@ Setiap Home adalah folder di mesin Anda. Tidak diperlukan akun Agent Home maupun
 Setelah Python 3.11+, Git, `curl`, dan [`uv`](https://docs.astral.sh/uv/getting-started/installation/) terpasang, jalankan perintah ini di Bash. Tidak perlu melakukan clone atau login ke model:
 
 ```bash
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
 Penginstal menambahkan `soulsteads` ke akun Anda tanpa membuat Home contoh. Jika menampilkan perintah `export PATH`, jalankan terlebih dahulu. Kemudian buat Home Anda sendiri:
