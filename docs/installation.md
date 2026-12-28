@@ -40,6 +40,8 @@ To install an exact supported release instead, select its tag:
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash -s -- --version v0.4.0
 ```
 
+When you explicitly choose a published prerelease, the installer can use the available universal Python wheel before all platform archives are ready. Install `jq` for this partial-release check. The selected wheel must appear in the official release with matching published checksums; regular release installs still require the full manifest. Prereleases are for testing and are never selected by the default command. In particular, v0.4.1 has a known Git 2.47 issue when saving selected workspace files; wait for the fixed release for that workflow.
+
 To build directly from the official main branch (requires local Python 3.11+, Git and uv):
 
 ```bash

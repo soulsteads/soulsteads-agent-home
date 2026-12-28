@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import shutil
 from pathlib import Path
@@ -125,6 +126,92 @@ fi
                                         env=env, capture_output=True, timeout=10)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(b"Release wheel checksum mismatch", result.stderr)
+                self.assertFalse((home / "data").exists())
+                self.assertFalse((home / "bin").exists())
+
+    @unittest.skipUnless(shutil.which("jq"), "requires jq for explicit prerelease metadata")
+    def test_partial_manifest_admits_only_the_explicit_verified_wheel(self):
+        installer = COLLECTOR.parent.parent / "install.sh"
+        if not installer.is_file():
+            self.skipTest("requires Bash installer from source checkout")
+        base = "https://github.com/soulsteads/soulsteads-agent-home"
+        bin_dir = self.root / "partial-bin"
+        bin_dir.mkdir()
+        for cmd in ("git", "wc", "tr", "mktemp", "rm", "cp", "jq", "sha256sum"):
+            if not shutil.which(cmd):
+                self.skipTest(f"requires {cmd}")
+            (bin_dir / cmd).symlink_to(shutil.which(cmd))
+        (bin_dir / "python3").symlink_to(sys.executable)
+        curl = bin_dir / "curl"
+        curl.write_text(r'''#!/bin/bash
+set -eu
+head=0
+output=
+url=
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --head) head=1 ;;
+    --output) shift; output=$1 ;;
+    https://*) url=$1 ;;
+  esac
+  shift
+done
+base=https://github.com/soulsteads/soulsteads-agent-home
+if [[ $head == 1 ]]; then
+  [[ $url == "$base/releases/latest" || $url == "$base/releases/tag/v0.4.0" ]]
+  printf '200\t%s/releases/tag/v0.4.0' "$base"
+elif [[ $url == https://api.github.com/repos/soulsteads/soulsteads-agent-home/releases/tags/v0.4.0 ]]; then
+  cp "$FIXTURE/release.json" "$output"
+  printf '200\t%s' "$url"
+else
+  [[ $url == "$base/releases/download/v0.4.0/"* && -n $output ]]
+  cp "$FIXTURE/${url##*/}" "$output"
+  printf '200\t%s' "$url"
+fi
+''')
+        curl.chmod(0o700)
+        uv = bin_dir / "uv"
+        uv.write_text("#!/bin/bash\nexit 99\n")
+        uv.chmod(0o700)
+        # The deliberately wrong wheel bytes prove the admitted partial
+        # manifest still enforces its selected checksum before installation.
+        (self.root / WHEEL).write_bytes(b"deliberately mismatched fixture wheel")
+        digest = "0" * 64
+        valid = f"{digest}  {WHEEL}\n"
+        metadata = {
+            "tag_name": "v0.4.0",
+            "draft": False,
+            "prerelease": True,
+            "assets": [{"name": WHEEL, "state": "uploaded", "digest": "sha256:" + digest}],
+        }
+        cases = (
+            ("explicit-prerelease", ["--version", "v0.4.0"], valid, metadata,
+             b"Release wheel checksum mismatch"),
+            ("default", [], valid, metadata, b"missing the required release payloads"),
+            ("stable", ["--version", "v0.4.0"], valid, dict(metadata, prerelease=False),
+             b"not a verified published prerelease"),
+            ("missing-wheel", ["--version", "v0.4.0"], f"{digest}  {SDIST}\n", metadata,
+             b"missing the required release payloads"),
+            ("duplicate-wheel", ["--version", "v0.4.0"], valid + valid, metadata,
+             b"Duplicate SHA256SUMS payload"),
+            ("wrong-official-digest", ["--version", "v0.4.0"], valid,
+             dict(metadata, assets=[{"name": WHEEL, "state": "uploaded", "digest": "sha256:" + "1" * 64}]),
+             b"not a verified published prerelease"),
+        )
+        for name, flags, manifest, api, diagnostic in cases:
+            with self.subTest(case=name):
+                (self.root / "SHA256SUMS").write_text(manifest)
+                (self.root / "release.json").write_text(json.dumps(api))
+                home = self.root / name
+                home.mkdir(mode=0o700)
+                env = dict(os.environ, PATH=str(bin_dir), HOME=str(home), TMPDIR=str(self.root),
+                           FIXTURE=str(self.root), XDG_DATA_HOME=str(home / "data"),
+                           XDG_BIN_HOME=str(home / "bin"), SOULSTEADS_BIN_DIR=str(home / "bin"))
+                result = subprocess.run(["/bin/bash", "-s", "--", *flags],
+                                        input=installer.read_bytes(), env=env,
+                                        capture_output=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
                 self.assertFalse((home / "data").exists())
                 self.assertFalse((home / "bin").exists())
 
