@@ -48,6 +48,19 @@ class VersionProbeTests(unittest.TestCase):
         self.stub("opencode", "echo opencode v1.19.5")
         self.assertEqual(self.status("opencode")["status"], "qualified")
 
+    def test_opencode_instruction_warning_is_exact(self):
+        self.stub("opencode", "echo opencode v2.0.23")
+        result = self.status("opencode")
+        self.assertEqual(result["status"], "newer-unqualified")
+        warning = result.get("compatibility_warning", "")
+        self.assertIn("identity", warning)
+        self.assertIn("memory", warning)
+        for runtime, version in (("opencode", "2.0.22"), ("opencode", "2.0.24"),
+                                 ("opencode", "2.6.4"), ("pi", "2.0.23")):
+            with self.subTest(runtime=runtime, version=version):
+                self.stub(runtime, f"echo {version}")
+                self.assertNotIn("compatibility_warning", self.status(runtime))
+
     def test_newer_and_older(self):
         self.stub("opencode", "echo 1.20.0")
         self.assertEqual(self.status("opencode")["status"], "newer-unqualified")
@@ -362,6 +375,25 @@ class DefaultOffTests(unittest.TestCase):
         entry = json.loads(text)["runtimes"][0]
         self.assertEqual(entry["version_probe"]["status"], "not-installed")
         self.assertEqual(entry["runtime_version"], "unverified")
+
+    def test_instruction_warning_only_on_explicit_version_probe(self):
+        with tempfile.TemporaryDirectory() as raw:
+            client = Path(raw) / "opencode"
+            client.write_text("#!/bin/sh\necho opencode v2.0.23\n")
+            client.chmod(0o700)
+            with mock.patch.dict(os.environ, {"PATH": raw}):
+                code, plain = self.run_cli("verify", str(self.home))
+                probed_code, probed = self.run_cli("verify", str(self.home), "--probe-versions")
+                _, text = self.run_cli("verify", str(self.home), "--probe-versions", "--format", "text")
+                _, caps = self.run_cli("capabilities", "--runtime", "opencode", "--probe-versions")
+        self.assertEqual(code, probed_code)
+        report = json.loads(probed)
+        results = report.pop("version_probe")["results"]
+        self.assertEqual(report, json.loads(plain))
+        result = next(row for row in results if row["runtime"] == "opencode")
+        self.assertEqual(result, json.loads(caps)["runtimes"][0]["version_probe"])
+        self.assertIn("compatibility_warning", result)
+        self.assertIn(result["compatibility_warning"], text)
 
     def test_probe_does_not_change_exit_status(self):
         with tempfile.TemporaryDirectory() as raw:

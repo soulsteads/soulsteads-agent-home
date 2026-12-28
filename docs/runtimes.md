@@ -568,6 +568,19 @@ flag nothing is executed and the output is byte-for-byte unchanged. The probe
 never alters findings, the `verify` exit status, `runtime_version` (which stays
 `unverified`), permissions or privacy settings.
 
+For OpenCode **2.0.23**, the opt-in report also includes a
+`compatibility_warning`. The text form of `verify` prints it under the
+version. In disposable Home-root and separate-project runs, the client
+loaded a Home skill while omitting configured `SOUL.md`, `USER.md` and
+`MEMORY.md` content from the main model requests. OpenCode **2.6.4**
+included all three in the same checks. Both versions still report
+`newer-unqualified` under the historical version comparison below.
+
+Use a disposable Home and synthetic labels to check what reaches the model
+before relying on those files. See the [upstream instruction-loading
+change](opencode-v2-plugins.md#confirm-instruction-loading-independently).
+The probe does not change runtimes, permissions or native configuration.
+
 Each binary reports one status:
 
 | Status | Meaning |

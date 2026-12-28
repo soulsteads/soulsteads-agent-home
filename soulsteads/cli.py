@@ -700,6 +700,8 @@ def _verify_text(report):
             version = f" {result['installed_version']}" if result["installed_version"] else ""
             reason = f" ({result['reason']})" if result.get("reason") else ""
             lines.append(f"  {result['runtime']}{version}: {result['status']}{reason}")
+            if warning := result.get("compatibility_warning"):
+                lines.append(f"    {warning}")
     labels = ", ".join(item.replace("-", " ") for item in report["not_verified"])
     lines.append(f"Not tested: {labels}")
     return "\n".join(lines)

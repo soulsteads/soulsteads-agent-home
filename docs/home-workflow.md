@@ -53,7 +53,13 @@ soulsteads run helper --dry-run
 soulsteads run helper
 ```
 
-`verify` performs offline structural checks and does not launch a runtime. `run` starts the selected runtime from the Home root. You can instead start the installed harness directly from that directory once its native files exist:
+By default, `verify` checks the Home's files offline. To check installed
+versions, use `soulsteads verify helper --probe-versions --format text`.
+This runs the installed harnesses' version commands. It can flag
+[OpenCode 2.0.23's instruction-loading issue](runtimes.md#opt-in-version-probe)
+even when the file checks pass.
+
+`run` starts the selected runtime from the Home root. You can instead start the installed harness directly from that directory once its native files exist:
 
 ```sh
 cd "$HOME/.soulsteads/home/agents/helper"

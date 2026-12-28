@@ -284,6 +284,11 @@ def probe_runtime(runtime):
         result["reason"] = "no qualified version recorded"
         return result
     result["status"] = compare(version, qualified)
+    if runtime == "opencode" and version == "2.0.23":
+        result["compatibility_warning"] = (
+            "OpenCode 2.0.23 can omit Home identity and memory from model requests. "
+            "Check instruction loading with a disposable Home before relying on it."
+        )
     return result
 
 
