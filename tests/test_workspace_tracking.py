@@ -268,6 +268,44 @@ class WorkspaceTrackingTests(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD"), initial)
         self.assertEqual(report.read_text(), "Synthetic workspace output\n")
 
+    def test_workspace_guard_accepts_git_247_symbolic_head_only_with_exact_branch(self):
+        head = self.git("rev-parse", "HEAD").strip()
+        branch = self.git("symbolic-ref", "HEAD").strip()
+        zero = "0" * len(head)
+        new = self.git("commit-tree", "HEAD^{tree}", "-p", head, "-m", "Next commit").strip()
+        index = self.root / "index"
+        core._workspace_ref_guard(self.home, index, head, branch)
+
+        def prepare(*rows):
+            return subprocess.run(
+                [self.root / "reference-transaction", "prepared"], cwd=self.home,
+                input="".join(f"{old} {target} {ref}\n" for old, target, ref in rows),
+                capture_output=True, text=True,
+            ).returncode
+
+        # Git 2.47 reports a zero old ID for the symbolic HEAD reflog row
+        # in both verify-only and publishing transactions.
+        for target in (zero, new):
+            with self.subTest(target=target):
+                self.assertEqual(prepare((zero, target, "HEAD"), (head, target, branch)), 0)
+                self.assertEqual(prepare((head, target, branch)), 0)
+        for rows in (
+            [(zero, new, "HEAD")],
+            [(zero, new, "HEAD"), (zero, new, branch)],
+            [(zero, new, "HEAD"), (new, new, branch)],
+            [(new, new, "HEAD"), (head, new, branch)],
+            [(zero, new, "HEAD"), (head, zero, branch)],
+        ):
+            with self.subTest(rows=rows):
+                self.assertNotEqual(prepare(*rows), 0)
+
+        self.git("branch", "other")
+        self.git("symbolic-ref", "HEAD", "refs/heads/other")
+        self.assertNotEqual(prepare((zero, new, "HEAD"), (head, new, branch)), 0)
+        self.git("checkout", "--detach")
+        self.assertNotEqual(prepare((zero, new, "HEAD"), (head, new, branch)), 0)
+        core._workspace_ref_guard(self.home, index, head, "")
+        self.assertNotEqual(prepare((zero, new, "HEAD")), 0)
 
     def test_workspace_commit_refuses_a_concurrent_git_commit(self):
         name = "workspace/report.md"
