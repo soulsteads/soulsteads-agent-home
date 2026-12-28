@@ -32,7 +32,9 @@ The script selects the latest stable GitHub release, verifies its complete publi
 
 The installer checks and prints the CLI version before publishing the launcher. If it prints an `export PATH` command, run that command, then run `soulsteads --version`. [Create your own Home](../README.md#get-started) as a separate step. Current source creates named profiles under `~/.soulsteads/home/agents/<name>`; the published v0.4.0 CLI needs the explicit `--agents-dir "$HOME/.soulsteads/home/agents"` option for that root. No old profiles are moved or searched. Installation does not create a Home, log into a model, run an agent or start a service.
 
-### Optional offline developer check
+<a id="optional-offline-developer-check"></a>
+
+### Install an exact version
 
 To install an exact supported release instead, select its tag:
 
@@ -40,7 +42,7 @@ To install an exact supported release instead, select its tag:
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash -s -- --version v0.4.0
 ```
 
-When you explicitly choose a published prerelease, the installer can use the available universal Python wheel before all platform archives are ready. Install `jq` for this partial-release check. The selected wheel must appear in the official release with matching published checksums; regular release installs still require the full manifest. Prereleases are for testing and are never selected by the default command. In particular, v0.4.1 has a known Git 2.47 issue when saving selected workspace files; wait for the fixed release for that workflow.
+When you explicitly choose a published prerelease, the installer can use the available universal Python wheel before all platform archives are ready. This partial-release check requires `jq` and HTTPS access to `api.github.com`. If GitHub's API is unavailable or rate-limited, wait and retry; the installer cannot confirm the prerelease until the check succeeds. The selected wheel must appear in the official release with matching published checksums; regular release installs still require the full manifest. Prereleases are for testing and are never selected by the default command. In particular, v0.4.1 has a known Git 2.47 issue when saving selected workspace files; wait for the fixed release for that workflow.
 
 To build directly from the official main branch (requires local Python 3.11+, Git and uv):
 
