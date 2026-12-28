@@ -51,7 +51,7 @@ soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime 
 
 Edit `SOUL.md` in `~/.soulsteads/home/agents/helper` to give your agent a role. Once OpenCode is installed and signed in, start it with `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper`.
 
-The quickstart installs the pinned v0.4.0 release, matching Homebrew. Use the explicit agent directory above with v0.4.0; current source uses it by default without migration or fallback. Run `soulsteads --version` to confirm. This release includes reviewed Hermes imports, direct launch, and rejecting skill drafts. See the [installation guide](docs/installation.md) for optional dependencies needed by runtime-specific features.
+The quickstart installs the latest stable GitHub release. The verified v0.4.0 release matches Homebrew. Use the explicit agent directory above with v0.4.0; current source uses it by default without migration or fallback. Run `soulsteads --version` to confirm. This release includes reviewed Hermes imports, direct launch, and rejecting skill drafts. See the [installation guide](docs/installation.md) for optional dependencies needed by runtime-specific features.
 
 <a id="create-an-agent"></a>
 [What you’ll need and other ways to install](docs/installation.md) · [Create, edit, and launch a Home](docs/home-workflow.md)

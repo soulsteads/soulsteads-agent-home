@@ -20,23 +20,26 @@ jobs:
           submodules: false
       - name: Verify pinned Platform source checkout
         shell: bash
-        run: bash scripts/verify-platform-checkout.sh
+        run: |
+          bash scripts/verify-platform-checkout.sh
+          bash scripts/verify-install-fragments.sh
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
       - uses: astral-sh/setup-uv@6b9c6063abd6010835644d4c2e1bef4cf5cd0fca # v6.0.1
-        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        if: matrix.python == '3.11'
         with:
           version: '0.11.28'
           enable-cache: false
       - name: Time the standalone Bash quickstart
-        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        if: matrix.python == '3.11'
         env:
           QUICKSTART_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           QUICKSTART_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          export TMPDIR="$(mktemp -d "${RUNNER_TEMP%/}/quickstart-ci.XXXXXXXX")"
+          runner_temp=$(cd -P -- "$RUNNER_TEMP" && pwd -P)
+          export TMPDIR="$(mktemp -d "$runner_temp/quickstart-ci.XXXXXXXX")"
           export HOME="$TMPDIR/home" XDG_DATA_HOME="$TMPDIR/data"
           mkdir -m 700 "$HOME"
           unset SOULSTEADS_BIN_DIR XDG_BIN_HOME
@@ -51,7 +54,7 @@ jobs:
           test -L "$bin/soulsteads"
           test ! -e "$HOME/.local/bin/soulsteads"
           test ! -e "$HOME/.soulsteads/home"
-          test "$(stat -c %a "$bin")" = 700
+          test "$(stat -c %a "$bin" 2>/dev/null || stat -f %Lp "$bin")" = 700
           grep -F "$HOME/.soulsteads/home/agents" "$TMPDIR/onboarding.log"
           ! grep -F 'Example home:' "$TMPDIR/onboarding.log"
           "$bin/soulsteads" --help
@@ -74,6 +77,36 @@ jobs:
           if python -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["status"] != "needs-review")' "$report"; then
             grep -F 'Offline checks: needs review.' "$TMPDIR/check.log"
           fi
+      - name: Verify dynamic installer channels
+        if: matrix.python == '3.11'
+        shell: bash
+        run: |
+          set -euo pipefail
+          runner_temp=$(cd -P -- "$RUNNER_TEMP" && pwd -P)
+          fixture=$(mktemp -d "$runner_temp/home-install-channels.XXXXXXXX")
+          export TMPDIR="$fixture/tmp"
+          mkdir -m700 "$TMPDIR"
+          for channel in historical source; do
+            export HOME="$fixture/$channel" XDG_DATA_HOME="$fixture/$channel/data"
+            mkdir -m700 "$HOME"
+            unset SOULSTEADS_BIN_DIR XDG_BIN_HOME
+            if [[ $channel == historical ]]; then args=(--version v0.3.0); else args=(--source); fi
+            cat install.sh | bash -s -- "${args[@]}"
+            launcher="$HOME/.soulsteads/bin/soulsteads"
+            test -L "$launcher"
+            "$launcher" --help >/dev/null
+            test ! -e "$HOME/.soulsteads/home"
+            before=$(readlink "$launcher")
+            if cat install.sh | bash -s -- "${args[@]}"; then exit 1; fi
+            test "$(readlink "$launcher")" = "$before"
+          done
+          export HOME="$fixture/invalid" XDG_DATA_HOME="$fixture/invalid/data"
+          mkdir -m700 "$HOME"
+          if cat install.sh | bash -s -- --version invalid; then exit 1; fi
+          test ! -e "$HOME/.soulsteads"
+          head -n 100 install.sh | bash || true
+          test ! -e "$HOME/.soulsteads"
+          test ! -e "$XDG_DATA_HOME"
       - run: python -m pip install ".[hermes,settings]"
       - run: |
           test -f tests/test_cli.py

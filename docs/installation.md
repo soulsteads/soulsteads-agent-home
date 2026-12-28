@@ -26,13 +26,27 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/ma
 
 ### What gets installed
 
-The script downloads the pinned v0.4.0 release wheel from GitHub, matching Homebrew, verifies its SHA-256, and installs it in a private per-user environment. The `soulsteads` launcher is published under `~/.soulsteads/bin` by default, or an absolute `SOULSTEADS_BIN_DIR` or `XDG_BIN_HOME` override, in that order. It refuses to replace an existing launcher. The private Python environment remains installation data under `XDG_DATA_HOME` or `~/.local/share`, not configuration.
+The script selects the latest stable GitHub release, verifies its complete published checksum manifest and the wheel’s SHA-256, and installs it in a private per-user environment. The verified v0.4.0 wheel matches Homebrew. The installer trusts the project’s official release and its published checksums. The `soulsteads` launcher is published under `~/.soulsteads/bin` by default, or an absolute `SOULSTEADS_BIN_DIR` or `XDG_BIN_HOME` override, in that order. It refuses to replace an existing launcher. The private Python environment remains installation data under `XDG_DATA_HOME` or `~/.local/share`, not configuration.
 
 ### Verify the CLI
 
-The installer checks and prints the CLI version before publishing the launcher. If it prints an `export PATH` command, run that command, then run `soulsteads --version`. [Create your own Home](../README.md#get-started) as a separate step. Current source creates named profiles under `~/.soulsteads/home/agents/<name>`; the pinned v0.4.0 CLI needs the explicit `--agents-dir "$HOME/.soulsteads/home/agents"` option for that root. No old profiles are moved or searched. Installation does not create a Home, log into a model, run an agent or start a service.
+The installer checks and prints the CLI version before publishing the launcher. If it prints an `export PATH` command, run that command, then run `soulsteads --version`. [Create your own Home](../README.md#get-started) as a separate step. Current source creates named profiles under `~/.soulsteads/home/agents/<name>`; the published v0.4.0 CLI needs the explicit `--agents-dir "$HOME/.soulsteads/home/agents"` option for that root. No old profiles are moved or searched. Installation does not create a Home, log into a model, run an agent or start a service.
 
 ### Optional offline developer check
+
+To install an exact supported release instead, select its tag:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash -s -- --version v0.4.0
+```
+
+To build directly from the official main branch (requires local Python 3.11+, Git and uv):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash -s -- --source
+```
+
+The source option resolves and checks out one exact main commit, verifies the existing Platform source contract, then calls its `build.sh`. It creates a private environment without overwriting an existing launcher. It does not fall back to source after a failed release download. Historical v0.3.0 reports installed package metadata because its CLI predates `--version`; v0.1.0 has no supported release wheel.
 
 For developer checks only, `bash install.sh --installed` uses the existing CLI to create a temporary example and writes its offline verification report. “Needs review” means some offline checks could not be completed; see the report for details. Remove the printed example directory when the check is done.
 

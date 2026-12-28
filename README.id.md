@@ -61,7 +61,7 @@ soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime 
 
 Sunting `SOUL.md` di `~/.soulsteads/home/agents/helper` untuk memberi peran pada agen. Setelah OpenCode terpasang dan Anda sudah login, jalankan dengan `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper`.
 
-Panduan cepat memasang rilis tetap v0.4.0, sama dengan Homebrew. Untuk v0.4.0, gunakan direktori agen eksplisit di atas; kode sumber saat ini menggunakannya secara bawaan tanpa migrasi atau kembali ke jalur lama. Jalankan `soulsteads --version` untuk memastikan versinya. Rilis ini mendukung impor Hermes yang ditinjau, peluncuran langsung, dan penolakan draf keterampilan. Lihat [panduan instalasi](docs/installation.md) untuk dependensi opsional yang dibutuhkan fitur khusus runtime.
+Panduan cepat memasang rilis stabil terbaru dari GitHub. Rilis v0.4.0 yang telah diverifikasi sama dengan Homebrew. Untuk v0.4.0, gunakan direktori agen eksplisit di atas; kode sumber saat ini menggunakannya secara bawaan tanpa migrasi atau kembali ke jalur lama. Jalankan `soulsteads --version` untuk memastikan versinya. Rilis ini mendukung impor Hermes yang ditinjau, peluncuran langsung, dan penolakan draf keterampilan. Lihat [panduan instalasi](docs/installation.md) untuk dependensi opsional yang dibutuhkan fitur khusus runtime.
 
 <a id="create-an-agent"></a>
 [Persyaratan dan cara instalasi lain](docs/installation.md) · [Buat, sunting, dan jalankan Home](docs/home-workflow.md)
