@@ -1,4 +1,6 @@
 import hashlib
+import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -62,6 +64,69 @@ class ReleaseManifestTests(unittest.TestCase):
         self.assertIn('installed_version=$("$cli" --version)', script)
         self.assertIn('[[ $installed_version == "soulsteads $version" ]]', script)
         self.assertIn('[[ $mode == release && $tag == v0.3.0 ]]', script)
+
+    def test_release_checksum_uses_either_available_utility(self):
+        installer = COLLECTOR.parent.parent / "install.sh"
+        if not installer.is_file():
+            self.skipTest("requires Bash installer from source checkout")
+        names = [WHEEL, SDIST, DEB, *(
+            f"soulsteads-agent-home-0.4.0-{platform}.tar.gz"
+            for platform in ("linux-aarch64", "linux-x86_64", "macos-arm64", "macos-x86_64")
+        )]
+        (self.root / WHEEL).write_bytes(b"deliberately mismatched synthetic wheel")
+        (self.root / "SHA256SUMS").write_text("".join(f"{'0' * 64}  {name}\n" for name in names))
+        for utility in ("sha256sum", "shasum"):
+            if not shutil.which(utility):
+                continue
+            with self.subTest(utility=utility):
+                bin_dir = self.root / utility
+                bin_dir.mkdir()
+                for cmd in ("git", "wc", "tr", "mktemp", "rm", "cp", utility):
+                    (bin_dir / cmd).symlink_to(shutil.which(cmd))
+                (bin_dir / "python3").symlink_to(sys.executable)
+                if utility == "shasum" and shutil.which("perl"):
+                    (bin_dir / "perl").symlink_to(shutil.which("perl"))
+                # Download only synthetic fixture bytes. A checksum failure
+                # must occur before uv can touch an installation directory.
+                curl = bin_dir / "curl"
+                curl.write_text(r'''#!/bin/bash
+set -eu
+head=0
+output=
+url=
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --head) head=1 ;;
+    --output) shift; output=$1 ;;
+    https://*) url=$1 ;;
+  esac
+  shift
+done
+base=https://github.com/soulsteads/soulsteads-agent-home
+if [[ $head == 1 ]]; then
+  [[ $url == "$base/releases/latest" ]]
+  printf '200\t%s/releases/tag/v0.4.0' "$base"
+else
+  [[ $url == "$base/releases/download/v0.4.0/"* && -n $output ]]
+  cp "$FIXTURE/${url##*/}" "$output"
+  printf '200\t%s' "$url"
+fi
+''')
+                curl.chmod(0o700)
+                uv = bin_dir / "uv"
+                uv.write_text("#!/bin/bash\nexit 99\n")
+                uv.chmod(0o700)
+                home = self.root / f"home-{utility}"
+                home.mkdir(mode=0o700)
+                env = dict(os.environ, PATH=str(bin_dir), HOME=str(home), TMPDIR=str(self.root),
+                           FIXTURE=str(self.root), XDG_DATA_HOME=str(home / "data"),
+                           XDG_BIN_HOME=str(home / "bin"), SOULSTEADS_BIN_DIR=str(home / "bin"))
+                result = subprocess.run(["/bin/bash", "-s"], input=installer.read_bytes(),
+                                        env=env, capture_output=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"Release wheel checksum mismatch", result.stderr)
+                self.assertFalse((home / "data").exists())
+                self.assertFalse((home / "bin").exists())
 
     def test_exact_output_and_manifest(self):
         result = self.collect()

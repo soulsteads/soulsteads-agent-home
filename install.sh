@@ -5,6 +5,15 @@ umask 077
 die() { printf '%s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null || die "Required command not found: $1"; }
 require() { need "$1"; }
+select_release_hash() {
+  if command -v sha256sum >/dev/null; then
+    hash_command=(sha256sum)
+  elif command -v shasum >/dev/null; then
+    hash_command=(shasum -a 256)
+  else
+    die 'Install sha256sum or shasum first.'
+  fi
+}
 
 # BEGIN Platform release-resolver.sh (3e17c0f9440ac65643f5184431249c865fe5781a)
 # SPDX-License-Identifier: Apache-2.0
@@ -152,7 +161,8 @@ Usage: bash install.sh [--version vX.Y.Z | --source | --installed]
 Install the latest stable Agent Home release for your user account.
 --version selects an exact published release; --source builds official main. No runtime,
 model, or login is needed. Requires Python 3.11+, Git, curl, uv and access to
-GitHub. Creates a private CLI environment under XDG_DATA_HOME (or
+GitHub. Release downloads require sha256sum or shasum; --source also needs
+shasum for the pinned build verifier. Creates a private CLI environment under XDG_DATA_HOME (or
 ~/.local/share) and a no-clobber launcher under SOULSTEADS_BIN_DIR,
 XDG_BIN_HOME, or ~/.soulsteads/bin (in that order).
 It does not create or change any Homes.
@@ -211,6 +221,7 @@ if [[ $mode != installed ]]; then
     [[ $(git_safe -C "$source_dir" ls-tree HEAD -- pyproject.toml) == 100644\ blob\ *$'\tpyproject.toml' ]] || die 'Source package manifest is not tracked.'
     verify_source_checkout
   else
+    select_release_hash
     resolve_tag
     version=${tag#v}
     asset="soulsteads-$version-py3-none-any.whl"
@@ -228,7 +239,7 @@ if [[ $mode != installed ]]; then
     fetch "$work/SHA256SUMS" 65536 30 "$base/releases/download/$tag/SHA256SUMS"
     verify_checksum_manifest "$work/SHA256SUMS"
     fetch "$work/$asset" 268435456 90 "$base/releases/download/$tag/$asset"
-    actual=$(shasum -a 256 < "$work/$asset")
+    actual=$("${hash_command[@]}" < "$work/$asset")
     [[ ${actual%% *} == "$digest" ]] || die 'Release wheel checksum mismatch; refusing to install.'
   fi
   # The shared executable directory is private and must not resolve through
