@@ -61,7 +61,7 @@ soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime 
 
 Bearbeite `SOUL.md` in `~/.soulsteads/home/agents/helper`, um deinem Agenten eine Rolle zu geben. Sobald OpenCode installiert ist und du angemeldet bist, starte es mit `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper`.
 
-Der Schnellstart installiert die festgelegte Version v0.4.0, entsprechend Homebrew. Verwende bei v0.4.0 das oben angegebene explizite Agentenverzeichnis; der aktuelle Quellcode verwendet es standardmäßig, ohne Migration oder Rückfall auf alte Pfade. Überprüfe dies mit `soulsteads --version`. Diese Version umfasst geprüfte Hermes-Importe, direkten Start und das Ablehnen von Fähigkeitsentwürfen. Optionale Abhängigkeiten für laufzeitspezifische Funktionen findest du in der [Installationsanleitung](docs/installation.md).
+Der Schnellstart installiert die neueste stabile GitHub-Version. Die geprüfte Version v0.4.0 entspricht Homebrew. Verwende bei v0.4.0 das oben angegebene explizite Agentenverzeichnis; der aktuelle Quellcode verwendet es standardmäßig, ohne Migration oder Rückfall auf alte Pfade. Überprüfe dies mit `soulsteads --version`. Diese Version umfasst geprüfte Hermes-Importe, direkten Start und das Ablehnen von Fähigkeitsentwürfen. Optionale Abhängigkeiten für laufzeitspezifische Funktionen findest du in der [Installationsanleitung](docs/installation.md).
 
 <a id="create-an-agent"></a>
 [Voraussetzungen und alternative Installationswege](docs/installation.md) · [Home erstellen, bearbeiten und starten](docs/home-workflow.md)

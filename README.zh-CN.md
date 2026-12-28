@@ -61,7 +61,7 @@ soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime 
 
 编辑 `~/.soulsteads/home/agents/helper` 中的 `SOUL.md`，给智能体设定角色。安装并登录 OpenCode 后，使用 `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper` 启动。
 
-快速入门安装固定的 v0.4.0 版本，与 Homebrew 一致。使用 v0.4.0 时，请显式指定上述智能体目录；当前源码默认使用该目录，不迁移旧数据，也不会回退到旧路径。运行 `soulsteads --version` 确认。此版本支持经审查的 Hermes 导入、直接启动和拒绝技能草稿。运行时特定功能所需的可选依赖请参阅[安装指南](docs/installation.md)。
+快速入门安装 GitHub 的最新稳定版本。已验证的 v0.4.0 版本与 Homebrew 一致。使用 v0.4.0 时，请显式指定上述智能体目录；当前源码默认使用该目录，不迁移旧数据，也不会回退到旧路径。运行 `soulsteads --version` 确认。此版本支持经审查的 Hermes 导入、直接启动和拒绝技能草稿。运行时特定功能所需的可选依赖请参阅[安装指南](docs/installation.md)。
 
 <a id="create-an-agent"></a>
 [所需条件及其他安装方式](docs/installation.md) · [创建、编辑和启动 Home](docs/home-workflow.md)

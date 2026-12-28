@@ -4,20 +4,153 @@ umask 077
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null || die "Required command not found: $1"; }
+require() { need "$1"; }
+
+# BEGIN Platform release-resolver.sh (3e17c0f9440ac65643f5184431249c865fe5781a)
+# SPDX-License-Identifier: Apache-2.0
+# The published release is the authority for dynamic installs. No user-supplied
+# host, metadata endpoint, shell interpolation, arbitrary asset, or fallback.
+resolve_tag() {
+  local endpoint response effective code
+  if [[ -n $version ]]; then
+    endpoint="$base/releases/tag/$version"
+  else
+    endpoint="$base/releases/latest"
+  fi
+  response=$(curl -q --fail --silent --show-error --head --location --max-redirs 5 \
+    --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 30 \
+    --output /dev/null --write-out '%{http_code}\t%{url_effective}' "$endpoint") \
+    || die 'Could not resolve the official published GitHub release.'
+  IFS=$'\t' read -r code effective <<< "$response"
+  [[ $code == 200 && $effective == "$base/releases/tag/"* ]] || die 'Unexpected published release location.'
+  tag=${effective#"$base/releases/tag/"}
+  [[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && ${#tag} -le 40 \
+    && $response == "$code"$'\t'"$base/releases/tag/$tag" ]] || die 'Expected a concrete numeric release tag.'
+  [[ -z $version || $version == "$tag" ]] || die 'Published tag differs from the requested version.'
+}
+
+fetch() {
+  local output=$1 limit=$2 duration=$3 url=$4 response code effective host
+  response=$(curl -q --fail --silent --show-error --location --max-redirs 5 \
+    --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time "$duration" \
+    --max-filesize "$limit" --output "$output" --write-out '%{http_code}\t%{url_effective}' "$url") \
+    || die 'GitHub download failed; no artifact was installed.'
+  IFS=$'\t' read -r code effective <<< "$response"
+  [[ $code == 200 && $effective == https://* ]] || die 'GitHub did not return a successful download.'
+  host=${effective#https://}
+  host=${host%%/*}
+  case "$host" in
+    github.com|release-assets.githubusercontent.com|objects.githubusercontent.com) ;;
+    *) die 'Unexpected GitHub release attachment location.';;
+  esac
+  [[ $(wc -c < "$output" | tr -d ' ') -le $limit ]] || die 'Release download exceeds the approved size.'
+}
+
+verify_checksum_manifest() {
+  local manifest=$1 row name sum count=0 seen=$'\n'
+  local pattern='^([a-f0-9]{64})  ([A-Za-z0-9_+.-]+)$'
+  digest=
+  # Product adapter supplies exact full payload names (never globs or guesses).
+  # Reject malformed lines, duplicates, unknown names, omitted payloads,
+  # incomplete final lines and a missing selected digest.
+  while true; do
+    row=
+    if ! IFS= read -r row; then
+      [[ -z $row ]] || die 'Incomplete SHA256SUMS line.'
+      break
+    fi
+    [[ $row =~ $pattern ]] || die 'Malformed SHA256SUMS line.'
+    sum=${BASH_REMATCH[1]} name=${BASH_REMATCH[2]}
+    [[ $expected_names == *$'\n'"$name"$'\n'* ]] || die 'Unexpected SHA256SUMS payload.'
+    [[ $seen != *$'\n'"$name"$'\n'* ]] || die 'Duplicate SHA256SUMS payload.'
+    seen="$seen$name"$'\n'
+    count=$((count+1))
+    if [[ $name == "$asset" ]]; then digest=$sum; fi
+  done < "$manifest"
+  [[ $count == "$expected_count" && -n $digest ]] || die 'SHA256SUMS is missing the required release payloads.'
+}
+# END Platform release-resolver.sh
+
+# BEGIN Platform source-checkout.sh (3e17c0f9440ac65643f5184431249c865fe5781a)
+# SPDX-License-Identifier: Apache-2.0
+# Source acquisition only. A generated product installer supplies fixed base,
+# source_verify, private work, die and require. The caller owns its lock,
+# build output, publication and any separately authorized setup.
+git_safe() { git -c credential.helper= -c submodule.recurse=false -c http.followRedirects=false "$@"; }
+
+resolve_source() {
+  local inherited_git ref branch
+  require git
+  # Discard inherited Git configuration/identity. A caller may be inside a
+  # checkout whose local URL rewrites differ from official source, or set
+  # TMPDIR inside that checkout.
+  for inherited_git in ${!GIT_@}; do unset "$inherited_git"; done
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+  export GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=https GIT_ASKPASS=/bin/false
+  export GIT_CEILING_DIRECTORIES="$work"
+  git_safe init -q --bare --template= "$work/lookup"
+  ref=$(git_safe -C "$work/lookup" ls-remote --refs "$base.git" refs/heads/main) || die 'Could not resolve official source.'
+  IFS=$'\t' read -r revision branch <<< "$ref"
+  [[ $revision =~ ^[a-f0-9]{40}$ && $branch == refs/heads/main && $ref == "$revision"$'\t'"$branch" ]] || die 'Invalid source revision.'
+}
+
+checkout_source() {
+  source_dir="$work/source"
+  [[ ${revision:-} =~ ^[a-f0-9]{40}$ && ! -e $source_dir && ! -L $source_dir ]] || die 'Invalid or already prepared source checkout.'
+  git_safe init -q --template= "$source_dir"
+  git_safe -C "$source_dir" remote add origin "$base.git"
+  git_safe -C "$source_dir" fetch --no-tags --depth=1 origin "$revision" || die 'Could not fetch the exact source revision.'
+  git_safe -C "$source_dir" checkout -q --detach "$revision" || die 'Could not check out official source.'
+  (
+    cd "$source_dir"
+    [[ $(git rev-parse HEAD) == "$revision" ]] || die 'Source revision mismatch.'
+    [[ -f build.sh && ! -L build.sh && -x build.sh ]] || die 'This source revision has no supported build.sh.'
+    [[ $(git ls-tree HEAD -- build.sh) == 100755\ blob\ *$'\tbuild.sh' ]] || die 'Source build entrypoint is not tracked.'
+  )
+}
+
+verify_source_checkout() (
+  cd "$source_dir"
+  [[ $(git rev-parse HEAD) == "$revision" ]] || die 'Source revision mismatch.'
+  # Existing reviewed consumers have exactly one canonical Platform submodule.
+  [[ $(git ls-tree -r HEAD | awk '$1 == "160000" {print $4}') == platform ]] || die 'Unexpected source submodules.'
+  [[ -f .gitmodules && ! -L .gitmodules ]] || die 'Missing canonical Platform submodule declaration.'
+  git config --no-includes --blob HEAD:.gitmodules -z --list |
+    cmp -s - <(printf '%s\0' $'submodule.platform.path\nplatform' \
+      $'submodule.platform.url\nhttps://github.com/soulsteads/soulsteads-platform') || die 'Unexpected source submodule URL.'
+  case "$source_verify" in
+    scripts/verify-platform.sh|scripts/verify-platform-source.sh|scripts/verify-platform-checkout.sh) ;;
+    *) die 'Unknown product source verification hook.';;
+  esac
+  [[ -f "$source_verify" && ! -L "$source_verify" ]] || die 'Missing source verification hook.'
+  entry=$(git ls-tree HEAD -- "$source_verify")
+  [[ $entry == 100755\ blob\ *$'\t'"$source_verify" || $entry == 100644\ blob\ *$'\t'"$source_verify" ]] || die 'Source verification hook is not a tracked regular file.'
+  bash "$source_verify"
+)
+# END Platform source-checkout.sh
+
 
 # Keep setup inside a complete function definition so a truncated stream
 # does not start installing before Bash has parsed the full script.
 main() {
 mode=release
+version=
+base=https://github.com/soulsteads/soulsteads-agent-home
+source_verify=scripts/verify-platform-checkout.sh
 case "${1-}" in
   "") [[ $# == 0 ]] || die 'See --help.' ;;
+  --version)
+    [[ $# == 2 && $2 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && ${#2} -le 40 ]] || die 'Expected --version vX.Y.Z.'
+    version=$2 ;;
+  --source) [[ $# == 1 ]] || die 'See --help.'; mode=source ;;
   --installed) [[ $# == 1 ]] || die 'See --help.'; mode=installed ;;
   -h|--help)
     [[ $# == 1 ]] || die 'See --help.'
     cat <<'HELP'
-Usage: bash install.sh [--installed]
+Usage: bash install.sh [--version vX.Y.Z | --source | --installed]
 
-Install the pinned Agent Home release for your user account. No runtime,
+Install the latest stable Agent Home release for your user account.
+--version selects an exact published release; --source builds official main. No runtime,
 model, or login is needed. Requires Python 3.11+, Git, curl, uv and access to
 GitHub. Creates a private CLI environment under XDG_DATA_HOME (or
 ~/.local/share) and a no-clobber launcher under SOULSTEADS_BIN_DIR,
@@ -57,27 +190,51 @@ fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/soulsteads-agent-home.XXXXXXXX")
 work=$(cd "$work" && pwd -P)
-if [[ $mode == release ]]; then
-  trap 'rm -rf -- "$work"' EXIT
-  version='0.4.0'
-  asset="soulsteads-${version}-py3-none-any.whl"
-  expected='6074b83e402ce5f70984a3ecde6ce27cec0a7898c8a47e9dc719b6e457efb27e'
-  curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
-    --connect-timeout 15 --max-time 90 \
-    "https://github.com/soulsteads/soulsteads-agent-home/releases/download/v$version/$asset" \
-    --output "$work/$asset"
-  "$python" - "$work/$asset" "$expected" <<'PY'
-import hashlib
-import sys
-
-with open(sys.argv[1], "rb") as artifact:
-    actual = hashlib.file_digest(artifact, "sha256").hexdigest()
-if actual != sys.argv[2]:
-    sys.exit("Release wheel checksum mismatch; refusing to install.")
-PY
+if [[ $mode != installed ]]; then
+  install=
+  published=0
+  cleanup_install() {
+    rm -rf -- "$work"
+    if [[ $published == 0 && -n $install && -d $install && ! -L $install && -O $install ]]; then
+      # Only the exclusive mktemp-created private environment, not its
+      # parent or an existing installation, is removed after a failed build.
+      rm -rf -- "$install"
+    fi
+  }
+  trap cleanup_install EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  if [[ $mode == source ]]; then
+    resolve_source
+    checkout_source
+    [[ -f "$source_dir/pyproject.toml" && ! -L "$source_dir/pyproject.toml" ]] || die 'Missing source package manifest.'
+    [[ $(git_safe -C "$source_dir" ls-tree HEAD -- pyproject.toml) == 100644\ blob\ *$'\tpyproject.toml' ]] || die 'Source package manifest is not tracked.'
+    verify_source_checkout
+  else
+    resolve_tag
+    version=${tag#v}
+    asset="soulsteads-$version-py3-none-any.whl"
+    names=("$asset" "soulsteads-$version.tar.gz")
+    if [[ $tag != v0.3.0 ]]; then
+      names+=("soulsteads-agent-home-$version-linux-aarch64.tar.gz"
+        "soulsteads-agent-home-$version-linux-x86_64.tar.gz"
+        "soulsteads-agent-home-$version-macos-arm64.tar.gz"
+        "soulsteads-agent-home-$version-macos-x86_64.tar.gz"
+        "soulsteads-agent-home_${version}_all.deb")
+    fi
+    expected_count=${#names[@]}
+    expected_names=$'\n'
+    for name in "${names[@]}"; do expected_names+="$name"$'\n'; done
+    fetch "$work/SHA256SUMS" 65536 30 "$base/releases/download/$tag/SHA256SUMS"
+    verify_checksum_manifest "$work/SHA256SUMS"
+    fetch "$work/$asset" 268435456 90 "$base/releases/download/$tag/$asset"
+    actual=$(shasum -a 256 < "$work/$asset")
+    [[ ${actual%% *} == "$digest" ]] || die 'Release wheel checksum mismatch; refusing to install.'
+  fi
   # The shared executable directory is private and must not resolve through
   # a symlink (including any of its parents). Never chmod an existing path.
-  "$python" - "$bin" <<'PY_BIN'
+  for private_dir in "$bin" "$data"; do
+  "$python" - "$private_dir" <<'PY_BIN'
 import os
 import stat
 import sys
@@ -101,19 +258,44 @@ for directory in reversed((target, *target.parents)):
 if info.st_uid != uid:
     sys.exit("Launcher directory must belong to the installing user.")
 PY_BIN
-  mkdir -p -- "$data"
+  done
   install=$(mktemp -d "$data/install.XXXXXXXX")
   install=$(cd "$install" && pwd -P)
-  uv --no-config --no-python-downloads venv --python "$python" "$install/venv"
-  UV_CACHE_DIR="$work/uv-cache" uv --no-config pip install --python "$install/venv/bin/python" --no-deps "$work/$asset"
-  cli="$install/venv/bin/soulsteads"
+  if [[ $mode == source ]]; then
+    (
+      cd "$source_dir"
+      UV_CACHE_DIR="$work/uv-cache" ./build.sh --install-dir "$install"
+      [[ -z $(git status --porcelain --untracked-files=no) ]] || die 'Source build changed tracked files.'
+    )
+    cli="$install/soulsteads"
+    [[ -f $cli && ! -L $cli && -x $cli ]] || die 'Source build did not produce the expected launcher.'
+    venv="$install/.soulsteads-build-soulsteads-venv"
+  else
+    venv="$install/venv"
+    uv --no-config --no-python-downloads venv --python "$python" "$venv"
+    UV_CACHE_DIR="$work/uv-cache" uv --no-config pip install --python "$venv/bin/python" --no-deps "$work/$asset"
+    cli="$venv/bin/soulsteads"
+  fi
 fi
 
-if [[ $mode == release ]]; then
-  # Check the installed executable and its reported version before publishing the launcher.
+if [[ $mode != installed ]]; then
+  # Older v0.3.0 did not offer --version; verify exact installed wheel
+  # metadata rather than silently accepting an unrecognized executable.
   "$cli" --help >/dev/null
-  installed_version=$("$cli" --version)
-  [[ $installed_version == "soulsteads $version" ]] || die "Installed CLI version does not match v$version."
+  if [[ $mode == release && $tag == v0.3.0 ]]; then
+    metadata=$(UV_CACHE_DIR="$work/uv-cache" uv --no-config pip show --python "$venv/bin/python" soulsteads)
+    [[ $(printf '%s\n' "$metadata" | grep '^Name: ') == 'Name: soulsteads' &&
+       $(printf '%s\n' "$metadata" | grep '^Version: ') == "Version: $version" ]] || die 'Installed wheel identity does not match release.'
+    installed_version="soulsteads $version"
+  else
+    installed_version=$("$cli" --version)
+    if [[ $mode == source ]]; then
+      [[ $installed_version =~ ^soulsteads\ [0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'Source CLI did not report the expected version.'
+      printf 'Source revision: %s\n' "$revision"
+    else
+      [[ $installed_version == "soulsteads $version" ]] || die "Installed CLI version does not match v$version."
+    fi
+  fi
   "$python" - "$cli" "$launcher" <<'PY'
 import os
 import sys
@@ -123,6 +305,7 @@ try:
 except FileExistsError:
     sys.exit("Launcher exists; refusing to overwrite it.")
 PY
+  published=1
   cli=$launcher
   printf 'Installed CLI: %s (%s)\n' "$cli" "$installed_version"
   case ":$PATH:" in

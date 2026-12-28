@@ -61,7 +61,7 @@ soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime 
 
 `~/.soulsteads/home/agents/helper` にある `SOUL.md` を編集して、エージェントの役割を設定します。OpenCode をインストールしてログインしたら、`soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper` で起動します。
 
-クイックスタートでは Homebrew と同じ固定リリース v0.4.0 をインストールします。v0.4.0 では上記のエージェントディレクトリを明示的に指定してください。現在のソースでは移行や旧パスへのフォールバックなしで、それが既定値になります。`soulsteads --version` で確認できます。このリリースにはレビュー済み Hermes インポート、直接起動、スキルの変更案の却下が含まれます。ランタイム固有の機能で必要になる任意の依存関係については[インストールガイド](docs/installation.md)を参照してください。
+クイックスタートでは GitHub の最新安定版をインストールします。確認済みの v0.4.0 は Homebrew と同じリリースです。v0.4.0 では上記のエージェントディレクトリを明示的に指定してください。現在のソースでは移行や旧パスへのフォールバックなしで、それが既定値になります。`soulsteads --version` で確認できます。このリリースにはレビュー済み Hermes インポート、直接起動、スキルの変更案の却下が含まれます。ランタイム固有の機能で必要になる任意の依存関係については[インストールガイド](docs/installation.md)を参照してください。
 
 <a id="create-an-agent"></a>
 [必要なものとその他のインストール方法](docs/installation.md) · [Home の作成、編集、起動](docs/home-workflow.md)
