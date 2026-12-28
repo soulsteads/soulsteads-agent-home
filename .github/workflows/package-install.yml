@@ -40,9 +40,11 @@ jobs:
           unset PYTHONPATH
           python3 -B tests/test_platform_components.py
           python3 -B scripts/verify-platform-components.py
-          uv build --python 3.12 --out-dir "$work/dist"
-          wheel=("$work/dist/"*.whl)
-          sdist=("$work/dist/"*.tar.gz)
+          ./build.sh --help
+          PYTHON=python3.12 ./build.sh --install-dir "$work/build install"
+          "$work/build install/soulsteads" --help >/dev/null
+          wheel=("$PWD/dist/"*.whl)
+          sdist=("$PWD/dist/"*.tar.gz)
           test "${#wheel[@]}" -eq 1 && test -f "${wheel[0]}" || exit 1
           test "${#sdist[@]}" -eq 1 && test -f "${sdist[0]}" || exit 1
           python3 -B scripts/verify-platform-components.py --wheel "${wheel[0]}" --sdist "${sdist[0]}"
