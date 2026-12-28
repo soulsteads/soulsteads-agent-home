@@ -500,7 +500,12 @@ def _workspace_ref_guard(
         'fi\n'
         "saw_head=\nsaw_branch=\nrevision=\n"
         'while read -r previous next ref; do\n'
-        '    [ "$previous" = "$expected_head" ] || reject\n'
+        # Git 2.47 can report a zero old ID on the attached HEAD reflog
+        # row. The branch must still match the opening commit, and its
+        # symbolic target is verified under Git's prepared locks below.
+        '    if [ "$previous" != "$expected_head" ]; then\n'
+        '        [ "$ref" = HEAD ] && [ -n "$expected_branch" ] && [ "$previous" = "$zero" ] || reject\n'
+        '    fi\n'
         '    [ -z "$revision" ] || [ "$revision" = "$next" ] || reject\n'
         '    revision=$next\n'
         '    case "$ref" in\n'
