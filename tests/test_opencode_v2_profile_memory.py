@@ -9,6 +9,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ASSETS = Path(__file__).resolve().parents[1] / "soulsteads" / "assets" / "opencode-v2"
@@ -18,16 +19,22 @@ CONFIG_LIMIT = 1024 * 1024
 
 
 def safe_private_directory(candidate):
-    """Return whether a fixture parent is an owned, non-writable directory."""
+    """Use a private leaf with ancestors accepted by the native memory reader."""
     try:
-        metadata = candidate.lstat()
-    except OSError:
+        leaf = candidate.lstat()
+        if not stat.S_ISDIR(leaf.st_mode) or leaf.st_uid != os.getuid():
+            return False
+        # The reader checks the full canonical path, including parents of TMPDIR.
+        root = candidate.resolve(strict=True)
+        for path in (root, *root.parents):
+            metadata = path.lstat()
+            if (not stat.S_ISDIR(metadata.st_mode)
+                    or metadata.st_uid not in (0, os.getuid())
+                    or metadata.st_mode & 0o022):
+                return False
+    except (OSError, RuntimeError):
         return False
-    return (
-        stat.S_ISDIR(metadata.st_mode)
-        and metadata.st_uid == os.getuid()
-        and not (metadata.st_mode & 0o022)
-    )
+    return True
 
 
 @unittest.skipUnless(NODE, "Node is required for native JavaScript protocol fixtures")
@@ -78,6 +85,20 @@ class OpenCodeV2ProfileMemoryTests(unittest.TestCase):
             timeout=15,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_private_tmp_below_shared_parent_uses_safe_home(self):
+        with self.private_fixture() as home:
+            shared = home / "shared"
+            scratch = shared / "scratch"
+            scratch.mkdir(parents=True, mode=0o700)
+            shared.chmod(0o770)
+            with patch.dict(os.environ, {"TMPDIR": str(scratch), "HOME": str(home)}):
+                with self.private_fixture() as actual:
+                    self.assertEqual(actual.parent, home)
+            shared.chmod(0o700)
+            with patch.dict(os.environ, {"TMPDIR": str(scratch), "HOME": str(home)}):
+                with self.private_fixture() as actual:
+                    self.assertEqual(actual.parent, scratch)
 
     def test_factory_registers_each_text_hook_and_injects_one_fresh_memory_block(self):
         with self.private_fixture() as root:
