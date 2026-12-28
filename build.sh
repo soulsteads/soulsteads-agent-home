@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd -P -- "$(dirname -- "$0")" && pwd)
-(cd "$root/vendor" && shasum -a 256 -c soulsteads-build.sha256 >/dev/null)
+(
+    cd "$root/vendor"
+    printf '%s  %s\n' '4b3dcabaee0ef58d5ce4a9ffea8c30dd4b685110c2cfbe6e6a458d7e176138b1' soulsteads-build.sha256 | shasum -a 256 -c - >/dev/null
+    shasum -a 256 -c soulsteads-build.sha256 >/dev/null
+)
 source "$root/vendor/soulsteads-build/build-common.sh"
 source "$root/vendor/soulsteads-build/build-python.sh"
 platform_build_parse "$@"
