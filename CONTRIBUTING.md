@@ -22,6 +22,15 @@ For a bug report, include the version or commit, the steps to reproduce, and wha
 
 ## Check your change locally
 
+Build from the repository root with Python 3.11+ and [uv](https://docs.astral.sh/uv/):
+
+```sh
+./build.sh
+./build.sh --install-dir ./local-bin
+```
+
+The first command creates a wheel and source distribution in `dist/`; it reuses uv's dependency cache but rebuilds the package artifacts. The second additionally creates an isolated Python environment and the `soulsteads` launcher directly under `local-bin/`. A repeat from the same wheel and unchanged launcher is a no-op installation; a different existing installation is refused. Neither command creates an Agent Home, starts a service, changes global Python packages, or installs by default. `--help` lists the options. Use `PYTHON` to select an existing compatible interpreter; `UV_CACHE_DIR` can point to a persistent build cache.
+
 Use Python 3.11 or later in a virtual environment. From the repository root, run:
 
 ```sh

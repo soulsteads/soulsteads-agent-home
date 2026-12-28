@@ -5,3 +5,8 @@ recursive-include soulsteads/_platform *.py components.json
 # Development-only checkout; the generated runtime bundle is included above.
 prune platform
 exclude .gitmodules
+
+# Developer build entrypoint; source distribution only, not the runtime wheel.
+include build.sh vendor/soulsteads-build.sha256
+include vendor/soulsteads-build/build-common.sh vendor/soulsteads-build/build-helper.py
+include vendor/soulsteads-build/build-python.sh vendor/soulsteads-build/components.json

@@ -1,0 +1,25 @@
+{
+  "components": {
+    "python-build-helper": {
+      "bytes": 6135,
+      "file": "build-helper.py",
+      "sha256": "c3ca4db8616ddfa12eb960385b7b5299b3b728e5d188c6d5f1d5a00085ce81b8",
+      "source": "tooling/build-helper.py"
+    },
+    "shell-build": {
+      "bytes": 3521,
+      "file": "build-common.sh",
+      "sha256": "92328b3e40265727e2b4106032b6c66b568cdaee5dc7788b8143bf359046cb0a",
+      "source": "tooling/build-common.sh"
+    },
+    "shell-python-build": {
+      "bytes": 5270,
+      "file": "build-python.sh",
+      "sha256": "3eb5d1534792cc6e2aa668045615e3288cc07b5bf4f7bfd1cce69bf2a9e077e8",
+      "source": "tooling/build-python.sh"
+    }
+  },
+  "repository": "https://github.com/soulsteads/soulsteads-platform",
+  "schema_version": 1,
+  "source_commit": "cc6410ff3541553e01b439a13b464e6fe24d865a"
+}
