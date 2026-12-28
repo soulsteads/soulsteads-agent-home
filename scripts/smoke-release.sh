@@ -68,20 +68,29 @@ verify_cli "$work/archive-venv/bin/soulsteads" "$version" "$HOME/agent"
 if bash "$bundle/install.sh" "$work/archive-venv"; then exit 1; fi
 test "$("$work/archive-venv/bin/soulsteads" --version)" = "soulsteads $version"
 
-if [[ -n ${PREVIOUS_WHEEL:-} ]]; then
-    mkdir -m 700 "$work/upgrade-home"
-    export HOME="$work/upgrade-home"
-    upgrade="$work/upgrade-venv"
+verify_upgrade() (
+    old_wheel=$1 previous_version=$2 version_flag=$3
+    mkdir -m 700 "$work/upgrade-$previous_version-home"
+    export HOME="$work/upgrade-$previous_version-home"
+    upgrade="$work/upgrade-$previous_version-venv"
     cli="$upgrade/bin/soulsteads"
     uv venv --python "$python" "$upgrade"
-    uv pip install --python "$upgrade/bin/python" --no-deps --no-index "$PREVIOUS_WHEEL"
-    # The published v0.3.0 wheel predates the CLI version flag.
-    "$upgrade/bin/python" -I -c 'from importlib.metadata import version; assert version("soulsteads") == "0.3.0"'
-    verify_cli "$cli" "" "$HOME/agent"
+    uv pip install --python "$upgrade/bin/python" --no-deps --no-index "$old_wheel"
+    "$upgrade/bin/python" -I -c 'from importlib.metadata import version; import sys; assert version("soulsteads") == sys.argv[1]' "$previous_version"
+    verify_cli "$cli" "$version_flag" "$HOME/agent"
     head=$(git -C "$HOME/agent" rev-parse HEAD)
     uv pip install --python "$upgrade/bin/python" --upgrade --no-deps --no-index "$wheel"
     test "$("$cli" --version)" = "soulsteads $version"
     "$cli" verify "$HOME/agent"
     test "$(git -C "$HOME/agent" rev-parse HEAD)" = "$head"
     test -z "$(git -C "$HOME/agent" status --porcelain)"
+    printf 'Verified upgrade from %s to %s with unchanged Home history.\n' "$previous_version" "$version"
+)
+
+if [[ -n ${PREVIOUS_WHEEL:-} ]]; then
+    # The published v0.3.0 wheel predates the CLI version flag.
+    verify_upgrade "$PREVIOUS_WHEEL" 0.3.0 ''
+fi
+if [[ -n ${PREVIOUS_STABLE_WHEEL:-} ]]; then
+    verify_upgrade "$PREVIOUS_STABLE_WHEEL" 0.4.0 0.4.0
 fi

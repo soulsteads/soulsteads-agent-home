@@ -64,6 +64,13 @@ jobs:
             -o "$PREVIOUS_WHEEL"
           printf '%s  %s\n' 6561dcc75b637e4b995ccadd49d9e88997e8753c5ed66416e04f8d446f0c5546 "$PREVIOUS_WHEEL" \
             | shasum -a 256 -c -
+          previous_stable=soulsteads-0.4.0-py3-none-any.whl
+          export PREVIOUS_STABLE_WHEEL="$RUNNER_TEMP/$previous_stable"
+          curl -qfsSL --proto '=https' --tlsv1.2 --max-time 60 \
+            "https://github.com/soulsteads/soulsteads-agent-home/releases/download/v0.4.0/$previous_stable" \
+            -o "$PREVIOUS_STABLE_WHEEL"
+          printf '%s  %s\n' 6074b83e402ce5f70984a3ecde6ce27cec0a7898c8a47e9dc719b6e457efb27e "$PREVIOUS_STABLE_WHEEL" \
+            | shasum -a 256 -c -
           scripts/package-release.sh dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

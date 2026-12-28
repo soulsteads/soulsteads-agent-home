@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.1
+
+Changes since [v0.4.0](https://github.com/soulsteads/soulsteads-agent-home/releases/tag/v0.4.0).
+
+- Put newly created named agent Homes under `~/.soulsteads/home/agents` by default. Explicit paths still work; existing profiles are not discovered, moved or rewritten.
+- Preserve private directory and file permissions when restoring Home files.
+- Warn about the known OpenCode 2.0.23 instruction-loading compatibility issue before relying on a Home’s identity and memory.
+- Add a cached root `build.sh` with an explicit, no-clobber install destination and verified shared Platform components. User documentation and packaged installation guidance are refreshed.
+- Install the latest stable release, select an exact supported release with `--version`, or build verified official source with `--source` using the single root Bash installer. Existing launchers and agent Homes are never replaced.
+- Keep strict duplicate-key JSON parsing and Debian package version handling on the shared reviewed Platform implementation.
+
 ## 0.4.0
 
 Changes since [v0.3.0](https://github.com/soulsteads/soulsteads-agent-home/releases/tag/v0.3.0).
