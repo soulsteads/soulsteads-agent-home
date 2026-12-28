@@ -689,6 +689,7 @@ def _apply_index_patch(home: Path, patch: bytes, *, reverse: bool = False) -> No
         ["git", "-C", str(home), "-c", "core.hooksPath=/dev/null", "apply", "--index",
          *(["--reverse"] if reverse else [])],
         input=patch,
+        umask=0o077,
         capture_output=True,
         check=False,
         env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},

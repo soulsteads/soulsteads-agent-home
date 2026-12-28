@@ -172,6 +172,24 @@ class CoreTests(unittest.TestCase):
                 (home / "SOUL.md").read_text(encoding="utf-8"), original_soul
             )
 
+    def test_revert_keeps_private_files_private_under_normal_umask(self) -> None:
+        with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
+            home = create("ada", "pi", base=Path(temporary), with_skills=False)
+            baseline = subprocess.check_output(
+                ["git", "-C", str(home), "rev-parse", "HEAD"], text=True
+            ).strip()
+            soul = home / "SOUL.md"
+            original = soul.read_bytes()
+            soul.write_bytes(original + b"Changed.\n")
+            commit(home, "Update SOUL.md")
+            previous = os.umask(0o022)
+            try:
+                revert(home, baseline)
+            finally:
+                os.umask(previous)
+            self.assertEqual(soul.read_bytes(), original)
+            self.assertEqual(stat.S_IMODE(soul.stat().st_mode), 0o600)
+
     def test_revert_restores_crlf_settings_bytes(self) -> None:
         with tempfile.TemporaryDirectory(dir=TEMP_ROOT) as temporary:
             home = create(
