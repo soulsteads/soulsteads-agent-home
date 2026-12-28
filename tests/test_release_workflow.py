@@ -47,18 +47,21 @@ class ReleaseManifestTests(unittest.TestCase):
             timeout=10,
         )
 
-    def test_bash_quickstart_targets_current_published_wheel(self):
+    def test_bash_quickstart_uses_verified_dynamic_manifest(self):
         installer = COLLECTOR.parent.parent / "install.sh"
         if not installer.is_file():
             self.skipTest("requires Bash installer from source checkout")
         script = installer.read_text()
-        # This suite's release manifest already declares the published wheel.
-        version = WHEEL.removeprefix("soulsteads-").removesuffix("-py3-none-any.whl")
-        self.assertIn(f"version='{version}'", script)
-        self.assertIn("expected='6074b83e402ce5f70984a3ecde6ce27cec0a7898c8a47e9dc719b6e457efb27e'", script)
-        self.assertIn('asset="soulsteads-${version}-py3-none-any.whl"', script)
+        verifier = installer.parent / "scripts/verify-install-fragments.sh"
+        result = subprocess.run(["bash", str(verifier)], capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('endpoint="$base/releases/latest"', script)
+        self.assertIn('asset="soulsteads-$version-py3-none-any.whl"', script)
+        self.assertIn('verify_checksum_manifest "$work/SHA256SUMS"', script)
+        self.assertIn('[[ ${actual%% *} == "$digest" ]]', script)
         self.assertIn('installed_version=$("$cli" --version)', script)
         self.assertIn('[[ $installed_version == "soulsteads $version" ]]', script)
+        self.assertIn('[[ $mode == release && $tag == v0.3.0 ]]', script)
 
     def test_exact_output_and_manifest(self):
         result = self.collect()
