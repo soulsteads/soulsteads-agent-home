@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.2
+
+Changes since [v0.4.1](https://github.com/soulsteads/soulsteads-agent-home/releases/tag/v0.4.1), the preceding prerelease.
+
+- Fix Git 2.47 compatibility when saving explicitly selected workspace files with an attached branch. The commit guard still refuses concurrent branch, index, or workspace changes.
+- Make the release installer work with either `sha256sum` or `shasum`, retaining strict published checksum validation. Building from source still requires the checksum utility used by the pinned build verifier.
+- Clarify tested Linux installation paths: the previous stable Bash installer passed on Debian 13 x86-64; Arch Linux and Omarchy remain unqualified for the Python installer.
+
+The v0.4.1 prerelease remains unchanged. This patch does not move existing Homes or overwrite their Git history.
+
 ## 0.4.1
 
 Changes since [v0.4.0](https://github.com/soulsteads/soulsteads-agent-home/releases/tag/v0.4.0).
