@@ -37,6 +37,8 @@ Each Home is a folder on your machine. There’s no Agent Home account or servic
 
 ## Get started
 
+**Linux compatibility:** The default Bash installer (currently stable v0.4.0) was tested on Debian 13 x86-64, including with `sha256sum` and no `shasum`. Arch Linux and Omarchy are expected to work with `sha256sum` or `shasum` and the prerequisites below, but have not been directly qualified. Agent Home does not start a service.
+
 With Python 3.11+, Git, `curl`, and [`uv`](https://docs.astral.sh/uv/getting-started/installation/) installed, run this in Bash. No clone or model login needed:
 
 ```bash
