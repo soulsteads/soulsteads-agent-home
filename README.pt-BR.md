@@ -50,7 +50,7 @@ Cada Home é uma pasta no seu computador. Não é preciso ter uma conta no Agent
 Com Python 3.11+, Git, `curl` e [`uv`](https://docs.astral.sh/uv/getting-started/installation/) instalados, execute o seguinte no Bash. Não é necessário clonar nem fazer login em um modelo:
 
 ```bash
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
 O instalador adiciona `soulsteads` à sua conta sem criar um Home de exemplo. Caso mostre um comando `export PATH`, execute-o primeiro. Em seguida, crie seu próprio Home:

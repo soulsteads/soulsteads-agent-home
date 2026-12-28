@@ -50,7 +50,7 @@ Agent Home хранит инструкции, повторно использу�
 Установив Python 3.11+, Git, `curl` и [`uv`](https://docs.astral.sh/uv/getting-started/installation/), выполните в Bash следующую команду. Клонировать репозиторий или входить в учётную запись модели не нужно:
 
 ```bash
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
 Установщик добавляет `soulsteads` в вашу учётную запись, не создавая пример Home. Если он выводит команду `export PATH`, сначала выполните её. Затем создайте собственный Home:

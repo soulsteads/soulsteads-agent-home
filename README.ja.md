@@ -50,7 +50,7 @@ Home はそれぞれ自分のマシン上のフォルダーです。Agent Home �
 Python 3.11+、Git、`curl`、[`uv`](https://docs.astral.sh/uv/getting-started/installation/) をインストールしてから、Bash で次を実行します。リポジトリのクローンやモデルへのログインは不要です。
 
 ```bash
-(set -o pipefail; curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash)
+curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
 インストーラーはサンプル Home を作成せず、ユーザーアカウントに `soulsteads` を追加します。`export PATH` コマンドが表示されたら、先に実行してください。その後、自分の Home を作成します。
