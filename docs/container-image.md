@@ -22,10 +22,11 @@ home directories, credentials in build contexts and engine sockets.
 "$engine" run --rm --network none -v "$volume:/data" "$image" \
   --agents-dir /data/agents create helper --runtime opencode
 "$engine" run --rm --network none -v "$volume:/data" "$image" \
-  --agents-dir /data/agents list
+  --agents-dir /data/agents verify helper --format text
 ```
 
-The second command should list `helper`. Preserve the complete volume,
+The second command should report that offline Home checks passed and
+identify OpenCode as the selected runtime. Preserve the complete volume,
 including local Git history, when upgrading or moving it. Back up the
 volume privately while no writers are running.
 

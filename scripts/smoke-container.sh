@@ -16,6 +16,8 @@ run --entrypoint sh "$image" -ec '
 '
 run "$image" --version
 run "$image" --agents-dir /data/agents create example --runtime opencode
+run "$image" --agents-dir /data/agents verify example --format text | grep -F "Home checks (offline): passed"
+run "$image" --agents-dir /data/agents log example | grep -F "Initialize agent home"
 run --entrypoint sh "$image" -ec '
     test -s /data/agents/example/SOUL.md
     test -s /data/agents/example/soulsteads.json
