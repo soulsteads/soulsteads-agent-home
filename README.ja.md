@@ -4,7 +4,7 @@
 
 [英語版 README](README.md) が正式な参照先です。翻訳への更新反映が遅れることがあります。
 
-<!-- English source: README.md at 3d90d3e32ad7d273faab45782574ece3158b9ca5 (blob 8691004818e7a324c79a8dea891948365f9584de). -->
+<!-- English source: README.md at 3d90d3e32ad7 (blob 8691004818e7). -->
 
 ![Agent Home：エージェントの設定を持ち運ぶ](assets/masthead.svg)
 
@@ -53,7 +53,7 @@ Python 3.11+、Git、`curl`、[`uv`](https://docs.astral.sh/uv/getting-started/i
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
-インストーラーはサンプル Home を作成せず、ユーザーアカウントに `soulsteads` を追加します。`export PATH` コマンドが表示されたら、先に実行してください。その後、自分の Home を作成します。
+インストーラーはサンプル Home を作成せず、ユーザーアカウントに `soulsteads` を追加します。 同じコマンドを再実行すると、既存の Home を変更せずに既定のインストール先の CLI を更新できます。`export PATH` コマンドが表示されたら、先に実行してください。その後、自分の Home を作成します。
 
 ```bash
 soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode

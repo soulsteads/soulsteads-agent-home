@@ -9,10 +9,10 @@ Before activating any memory integration, distinguish a verified package identit
 ## Public source and integrity
 
 - Package: `@vectorize-io/hindsight-coding-agents@0.8.7`.
-- Source commit recorded by npm: `329f8a5ac9baa5567f4516a24dc9fd0f753a75ae`.
-- [Upstream source at that commit](https://github.com/vectorize-io/hindsight/tree/329f8a5ac9baa5567f4516a24dc9fd0f753a75ae/hindsight-integrations/coding-agents).
+- Source commit recorded by npm: `329f8a5ac9ba`.
+- [Upstream source at that commit](https://github.com/vectorize-io/hindsight/tree/329f8a5ac9ba/hindsight-integrations/coding-agents).
 - The generated `package-lock.json` records the public registry tarball and its SHA-512 integrity. Use the lock, not an unpinned `npx` command.
-- The upstream repository has an [MIT license at the same commit](https://github.com/vectorize-io/hindsight/blob/329f8a5ac9baa5567f4516a24dc9fd0f753a75ae/LICENSE), copyright Vectorize AI, Inc. The npm metadata does not declare a license and this tarball contains no LICENSE file. We distribute only installation metadata, not the upstream bundle; review and retain applicable upstream and bundled-dependency notices before redistributing runtime bytes.
+- The upstream repository has an [MIT license at the same commit](https://github.com/vectorize-io/hindsight/blob/329f8a5ac9ba/LICENSE), copyright Vectorize AI, Inc. The npm metadata does not declare a license and this tarball contains no LICENSE file. We distribute only installation metadata, not the upstream bundle; review and retain applicable upstream and bundled-dependency notices before redistributing runtime bytes.
 
 The package already contains an OpenCode v2 directory entry point, `index.js`, which delegates to `dist/opencode2.js`. Do not replace it with a copied local bundle or invent another adapter. The package's v1 entry point is different; consult the pinned upstream README for its supported host contracts.
 

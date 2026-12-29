@@ -4,7 +4,7 @@
 
 Die [englische README](README.md) ist maßgeblich; diese Übersetzung kann bei Aktualisierungen hinterherhinken.
 
-<!-- English source: README.md at 3d90d3e32ad7d273faab45782574ece3158b9ca5 (blob 8691004818e7a324c79a8dea891948365f9584de). -->
+<!-- English source: README.md at 3d90d3e32ad7 (blob 8691004818e7). -->
 
 ![Agent Home: Agenten portabel halten](assets/masthead.svg)
 
@@ -53,7 +53,7 @@ Installiere Python 3.11+, Git, `curl` und [`uv`](https://docs.astral.sh/uv/getti
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
-Der Installer fügt deinem Benutzerkonto `soulsteads` hinzu, ohne ein Beispiel-Home anzulegen. Wird ein Befehl `export PATH` angezeigt, führe ihn zuerst aus. Erstelle anschließend dein eigenes Home:
+Der Installer fügt deinem Benutzerkonto `soulsteads` hinzu, ohne ein Beispiel-Home anzulegen. Führe denselben Befehl erneut aus, um die standardmäßig vom Installer verwaltete CLI zu aktualisieren, ohne deine Homes zu verändern. Wird ein Befehl `export PATH` angezeigt, führe ihn zuerst aus. Erstelle anschließend dein eigenes Home:
 
 ```bash
 soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode

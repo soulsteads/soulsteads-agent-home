@@ -4,7 +4,7 @@
 
 [README на английском языке](README.md) является официальным источником; перевод может отставать от обновлений.
 
-<!-- English source: README.md at 3d90d3e32ad7d273faab45782574ece3158b9ca5 (blob 8691004818e7a324c79a8dea891948365f9584de). -->
+<!-- English source: README.md at 3d90d3e32ad7 (blob 8691004818e7). -->
 
 ![Agent Home: переносите настройки агента между инструментами](assets/masthead.svg)
 
@@ -53,7 +53,7 @@ Agent Home хранит инструкции, повторно использу�
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
-Установщик добавляет `soulsteads` в вашу учётную запись, не создавая пример Home. Если он выводит команду `export PATH`, сначала выполните её. Затем создайте собственный Home:
+Установщик добавляет `soulsteads` в вашу учётную запись, не создавая пример Home. Повторно выполните ту же команду, чтобы обновить CLI в стандартном расположении, не изменяя ваши Home. Если он выводит команду `export PATH`, сначала выполните её. Затем создайте собственный Home:
 
 ```bash
 soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode

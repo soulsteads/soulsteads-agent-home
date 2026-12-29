@@ -52,7 +52,7 @@ With Python 3.11+, Git, `curl`, and [`uv`](https://docs.astral.sh/uv/getting-sta
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
-The installer adds `soulsteads` to your account without creating an example Home. If it prints an `export PATH` command, run that first. Then create your own Home:
+The installer adds `soulsteads` to your account without creating an example Home. Run the same command again to upgrade the default installer-owned CLI without changing your Homes. If it prints an `export PATH` command, run that first. Then create your own Home:
 
 ```bash
 soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
