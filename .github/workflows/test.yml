@@ -121,6 +121,13 @@ jobs:
           new=$(readlink "$launcher")
           cat install.sh | bash -s -- --version v0.4.2
           test "$(readlink "$launcher")" = "$new"
+          # Simulate an interpreter removed from the old private venv. Never
+          # execute its CLI to detect this: a fresh verified slot must repair it.
+          rm "${new%/soulsteads}/python"
+          cat install.sh | bash -s -- --version v0.4.2
+          test "$(readlink "$launcher")" != "$new"
+          test "$("$launcher" --version)" = 'soulsteads 0.4.2'
+          test "$(cat "$HOME/.soulsteads/home/agents/custom/sentinel")" = 'keep me'
           # Unknown canonical paths and custom launchers stay no-clobber.
           export HOME="$fixture/foreign" XDG_DATA_HOME="$fixture/foreign/data"
           mkdir -m700 -p "$HOME/.soulsteads/bin"

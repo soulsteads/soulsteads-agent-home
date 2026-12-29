@@ -249,8 +249,18 @@ if [[ $mode != installed ]]; then
   cleanup_install() {
     rm -rf -- "$work"
     if [[ $published == 0 && -n $install && -d $install && ! -L $install && -O $install ]]; then
-      # Only the exclusive mktemp-created private environment, not its
-      # parent or an existing installation, is removed after a failed build.
+      # A successful atomic publication can precede the shell's outcome
+      # assignment (for example, if the shell is interrupted). Retain any
+      # release slot that reached publication preparation, or a slot that
+      # the canonical launcher currently references. Never remove an active
+      # installation just because the caller did not receive its status.
+      [[ ! -e $install/release.json && ! -L $install/release.json ]] || return 0
+      local target
+      if [[ -L $launcher ]]; then
+        target=$(readlink "$launcher") || return 0
+        [[ $target != "$install/"* ]] || return 0
+      fi
+      # Remove only the exclusive, unpublished mktemp-created environment.
       rm -rf -- "$install"
     fi
   }
@@ -446,6 +456,21 @@ def matches_wheel(site):
     except OSError:
         return False
 
+def same_interpreter(previous, selected):
+    old_python = previous.parent / "python"
+    new_python = selected.parent / "python"
+    try:
+        return (old_python.is_file() and os.access(old_python, os.X_OK)
+                and old_python.samefile(new_python))
+    except OSError:
+        return False
+
+
+def receipt_for(target, slot):
+    return {"tag": tag, "wheel_sha256": digest, "launcher_sha256": sha(target),
+            "venv_config_sha256": sha(slot / "venv/pyvenv.cfg")}
+
+
 def current():
     try:
         info = launcher.lstat()
@@ -479,15 +504,15 @@ with os.fdopen(fd, "rb") as lock:
                 saved = json.loads(receipt.read_text())
             except (ValueError, OSError):
                 sys.exit("Invalid Agent Home release receipt; refusing to overwrite.")
-            if (saved == {"tag": tag, "wheel_sha256": digest, "launcher_sha256": sha(target)}
-                    and previous_version == tag[1:] and matches_wheel(site)):
+            if (saved == receipt_for(target, slot) and previous_version == tag[1:]
+                    and same_interpreter(target, cli) and matches_wheel(site)):
                 print("unchanged")
                 sys.exit(0)
     new_slot, site, version = slot_for(cli)
     if version != tag[1:] or not matches_wheel(site):
         sys.exit("New Agent Home release files did not match the verified wheel.")
     with (new_slot / "release.json").open("x") as receipt:
-        json.dump({"tag": tag, "wheel_sha256": digest, "launcher_sha256": sha(cli)}, receipt)
+        json.dump(receipt_for(cli, new_slot), receipt)
     if previous is None:
         os.symlink(cli, launcher)
         print("installed")
