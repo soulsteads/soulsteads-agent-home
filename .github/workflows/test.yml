@@ -2,13 +2,15 @@ name: Test
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:
   test:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(format('[{0}{1}]', '"ubuntu-latest"', github.event_name == 'workflow_dispatch' && ',"macos-latest"' || '')) }}
         python: ['3.11', '3.13']
     runs-on: ${{ matrix.os }}
     env:

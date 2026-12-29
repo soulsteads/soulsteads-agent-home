@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, macos-15, macos-15-intel]
+        runner: ${{ fromJSON(format('[{0}{1}]', '"ubuntu-24.04"', github.event_name == 'workflow_dispatch' && ',"macos-15","macos-15-intel"' || '')) }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:

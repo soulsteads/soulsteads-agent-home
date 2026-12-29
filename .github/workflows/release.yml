@@ -23,15 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: ubuntu-24.04
-            platform: linux-x86_64
-          - runner: ubuntu-24.04-arm
-            platform: linux-aarch64
-          - runner: macos-15
-            platform: macos-arm64
-          - runner: macos-15-intel
-            platform: macos-x86_64
+        include: ${{ fromJSON(format('[{0}{1}]', '{"runner":"ubuntu-24.04","platform":"linux-x86_64"},{"runner":"ubuntu-24.04-arm","platform":"linux-aarch64"}', github.event_name == 'workflow_dispatch' && ',{"runner":"macos-15","platform":"macos-arm64"},{"runner":"macos-15-intel","platform":"macos-x86_64"}' || '')) }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -72,13 +64,17 @@ jobs:
           printf '%s  %s\n' 6074b83e402ce5f70984a3ecde6ce27cec0a7898c8a47e9dc719b6e457efb27e "$PREVIOUS_STABLE_WHEEL" \
             | shasum -a 256 -c -
           scripts/package-release.sh dist
+      - name: Hash Linux validation artifacts (not a release manifest)
+        if: github.event_name != 'workflow_dispatch'
+        run: (cd dist && sha256sum -- * > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: agent-home-${{ matrix.runner }}
+          name: ${{ github.event_name == 'workflow_dispatch' && 'agent-home' || 'agent-home-ci' }}-${{ matrix.runner }}
           path: dist/
           if-no-files-found: error
 
   collect:
+    if: github.event_name == 'workflow_dispatch'
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -107,7 +103,8 @@ jobs:
           compression-level: 0
 
   debian-install:
-    needs: collect
+    needs: [package, collect]
+    if: always() && needs.package.result == 'success' && (github.event_name == 'workflow_dispatch' && needs.collect.result == 'success' || github.event_name != 'workflow_dispatch' && needs.collect.result == 'skipped')
     name: Install exact Debian asset (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
@@ -117,8 +114,16 @@ jobs:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: verified-agent-home-release-${{ github.sha }}
+          path: release-assets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          # Same-run Linux x86 artifact retained for both Linux Debian checks;
+          # only the full manual collector constructs a release manifest.
+          name: agent-home-ci-ubuntu-24.04
           path: release-assets
       - name: Install the Architecture all asset and exercise its real CLI
         shell: bash

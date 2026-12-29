@@ -38,4 +38,4 @@ python -m pip install '.[hermes,settings]'
 python -m unittest discover -s tests -v
 ```
 
-You don’t need to run the whole CI matrix for a first PR. If you couldn’t run a relevant check, just say which one and why. See the [CI workflow](.github/workflows/test.yml) for the full setup. Contributions follow the repository’s [license](LICENSE).
+Automatic PR and push checks qualify Linux. Run macOS checks manually, and use the manual release workflow with the exact main commit to assemble all four platform packages. You don’t need to run the whole CI matrix for a first PR. If you couldn’t run a relevant check, just say which one and why. See the [CI workflow](.github/workflows/test.yml) for the full setup. Contributions follow the repository’s [license](LICENSE).
