@@ -200,7 +200,8 @@ model, or login is needed. Requires Python 3.11+, Git, curl, uv and access to
 GitHub. Release downloads require sha256sum or shasum; --source also needs
 shasum for the pinned build verifier. Creates a private CLI environment under XDG_DATA_HOME (or
 ~/.local/share) and a no-clobber launcher under SOULSTEADS_BIN_DIR,
-XDG_BIN_HOME, or ~/.soulsteads/bin (in that order).
+XDG_BIN_HOME, or ~/.soulsteads/bin (in that order). Rerun a release installation to update
+an installer-owned default launcher. Source/custom installs do not overwrite.
 It does not create or change any Homes.
 
 For developer checks, --installed uses the existing CLI on PATH to verify a
@@ -231,7 +232,13 @@ else
   bin=${SOULSTEADS_BIN_DIR:-${XDG_BIN_HOME:-"$HOME/.soulsteads/bin"}}
   [[ $data == /* && $bin == /* ]] || die 'XDG_DATA_HOME and the bin directory must be absolute paths.'
   launcher="$bin/soulsteads"
-  [[ ! -e $launcher && ! -L $launcher ]] || die "Launcher already exists: $launcher (use --installed or choose a separate SOULSTEADS_BIN_DIR or XDG_BIN_HOME)."
+  release_upgrade=0
+  if [[ $mode == release && $bin == "$HOME/.soulsteads/bin" && -z ${SOULSTEADS_BIN_DIR:-} && -z ${XDG_BIN_HOME:-} ]]; then
+    release_upgrade=1
+  fi
+  if [[ -e $launcher || -L $launcher ]]; then
+    [[ $release_upgrade == 1 && -L $launcher ]] || die "Launcher already exists: $launcher (use --installed or choose a separate directory)."
+  fi
 fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/soulsteads-agent-home.XXXXXXXX")
@@ -306,6 +313,23 @@ if info.st_uid != uid:
     sys.exit("Launcher directory must belong to the installing user.")
 PY_BIN
   done
+  expected_launcher=null
+  if [[ $release_upgrade == 1 ]]; then
+    expected_launcher=$("$python" - "$launcher" <<'PY_EXPECTED'
+import json, os, stat, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+try:
+    info = path.lstat()
+except FileNotFoundError:
+    print("null")
+else:
+    if not stat.S_ISLNK(info.st_mode) or info.st_uid != os.getuid():
+        sys.exit("Existing launcher is not an installer-owned Agent Home link.")
+    print(json.dumps([info.st_dev, info.st_ino, os.readlink(path)]))
+PY_EXPECTED
+    )
+  fi
   install=$(mktemp -d "$data/install.XXXXXXXX")
   install=$(cd "$install" && pwd -P)
   if [[ $mode == source ]]; then
@@ -320,7 +344,7 @@ PY_BIN
   else
     venv="$install/venv"
     uv --no-config --no-python-downloads venv --python "$python" "$venv"
-    UV_CACHE_DIR="$work/uv-cache" uv --no-config pip install --python "$venv/bin/python" --no-deps "$work/$asset"
+    UV_CACHE_DIR="$work/uv-cache" uv --no-config pip install --link-mode copy --python "$venv/bin/python" --no-deps "$work/$asset"
     cli="$venv/bin/soulsteads"
   fi
 fi
@@ -343,7 +367,143 @@ if [[ $mode != installed ]]; then
       [[ $installed_version == "soulsteads $version" ]] || die "Installed CLI version does not match v$version."
     fi
   fi
-  "$python" - "$cli" "$launcher" <<'PY'
+  if [[ $release_upgrade == 1 ]]; then
+    outcome=$("$python" - "$cli" "$launcher" "$data" "$tag" "$digest" "$work/$asset" "$expected_launcher" <<'PY_RELEASE'
+import fcntl
+import hashlib
+import json
+import os
+import re
+import stat
+import sys
+import tempfile
+from email.parser import BytesParser
+from pathlib import Path
+from zipfile import ZipFile
+
+cli, launcher, data = map(Path, sys.argv[1:4])
+tag, digest, wheel, expected_json = sys.argv[4:]
+uid = os.getuid()
+
+def owned(path, directory=False):
+    info = path.lstat()
+    if info.st_uid != uid or info.st_mode & 0o022 or not (
+        stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+    ):
+        sys.exit("Unsafe Agent Home installation; refusing to overwrite.")
+    return info
+
+def sha(path):
+    owned(path)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def slot_for(target):
+    slot = target.parent.parent.parent
+    if (slot.parent != data or not re.fullmatch(r"install\.[A-Za-z0-9]{8}", slot.name)
+            or target != slot / "venv/bin/soulsteads"):
+        sys.exit("Existing launcher is not an Agent Home release slot; refusing to overwrite.")
+    for directory in (data, slot, slot / "venv", target.parent, slot / "venv/lib"):
+        owned(directory, True)
+    owned(slot / "venv/pyvenv.cfg")
+    if not owned(target).st_mode & 0o100:
+        sys.exit("Agent Home launcher is not executable.")
+    candidates = []
+    for python_dir in (slot / "venv/lib").glob("python[0-9]*"):
+        owned(python_dir, True)
+        site = python_dir / "site-packages"
+        owned(site, True)
+        candidates.extend(site.glob("soulsteads-*.dist-info/METADATA"))
+    if len(candidates) != 1:
+        sys.exit("Agent Home package identity could not be verified; refusing to overwrite.")
+    metadata = candidates[0]
+    owned(metadata.parent, True)
+    owned(metadata)
+    package = BytesParser().parsebytes(metadata.read_bytes())
+    if package.get("Name") != "soulsteads" or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", package.get("Version", "")):
+        sys.exit("Existing installation is not an Agent Home release; refusing to overwrite.")
+    return slot, metadata.parent.parent, package.get("Version")
+
+def matches_wheel(site):
+    # Compare previously verified wheel payload files, without executing the
+    # installed CLI. The installer generates its own script and RECORD.
+    try:
+        with ZipFile(wheel) as archive:
+            for entry in archive.infolist():
+                if entry.is_dir() or entry.filename.endswith(".dist-info/RECORD"):
+                    continue
+                rel = Path(entry.filename)
+                if rel.is_absolute() or ".." in rel.parts or any(p.endswith(".data") for p in rel.parts):
+                    return False
+                path = site / rel
+                for parent in path.parents:
+                    if parent == site:
+                        break
+                    owned(parent, True)
+                owned(path)
+                if path.read_bytes() != archive.read(entry):
+                    return False
+        return True
+    except OSError:
+        return False
+
+def current():
+    try:
+        info = launcher.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISLNK(info.st_mode) or info.st_uid != uid:
+        sys.exit("Existing launcher is not an installer-owned Agent Home link; refusing to overwrite.")
+    return info.st_dev, info.st_ino, Path(os.readlink(launcher))
+
+owned(launcher.parent, True)
+fd = os.open(launcher.parent / ".soulsteads-home-install.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+with os.fdopen(fd, "rb") as lock:
+    info = os.fstat(lock.fileno())
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != uid or info.st_mode & 0o077:
+        sys.exit("Unsafe Agent Home installer lock.")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("Another Agent Home install is in progress; try again shortly.")
+    previous = current()
+    observed = None if previous is None else [previous[0], previous[1], str(previous[2])]
+    if observed != json.loads(expected_json):
+        sys.exit("Agent Home launcher changed during installation; retry.")
+    if previous:
+        target = previous[2]
+        slot, site, previous_version = slot_for(target)
+        receipt = slot / "release.json"
+        if receipt.exists() or receipt.is_symlink():
+            owned(receipt)
+            try:
+                saved = json.loads(receipt.read_text())
+            except (ValueError, OSError):
+                sys.exit("Invalid Agent Home release receipt; refusing to overwrite.")
+            if (saved == {"tag": tag, "wheel_sha256": digest, "launcher_sha256": sha(target)}
+                    and previous_version == tag[1:] and matches_wheel(site)):
+                print("unchanged")
+                sys.exit(0)
+    new_slot, site, version = slot_for(cli)
+    if version != tag[1:] or not matches_wheel(site):
+        sys.exit("New Agent Home release files did not match the verified wheel.")
+    with (new_slot / "release.json").open("x") as receipt:
+        json.dump({"tag": tag, "wheel_sha256": digest, "launcher_sha256": sha(cli)}, receipt)
+    if previous is None:
+        os.symlink(cli, launcher)
+        print("installed")
+    else:
+        # Same filesystem, private temporary symlink, exact previous link.
+        with tempfile.TemporaryDirectory(prefix=".home-link.", dir=launcher.parent) as scratch:
+            staged = Path(scratch) / "soulsteads"
+            os.symlink(cli, staged)
+            if current() != previous:
+                sys.exit("Agent Home launcher changed during installation; retry.")
+            os.replace(staged, launcher)
+        print("replaced")
+PY_RELEASE
+    )
+  else
+    "$python" - "$cli" "$launcher" <<'PY'
 import os
 import sys
 
@@ -352,14 +512,25 @@ try:
 except FileExistsError:
     sys.exit("Launcher exists; refusing to overwrite it.")
 PY
-  published=1
+    outcome=installed
+  fi
+  if [[ $outcome != unchanged ]]; then published=1; fi
   cli=$launcher
-  printf 'Installed CLI: %s (%s)\n' "$cli" "$installed_version"
+  case "$outcome" in
+    unchanged) printf 'Already installed: %s (%s)\n' "$cli" "$installed_version" ;;
+    replaced) printf 'Updated CLI: %s (%s)\n' "$cli" "$installed_version" ;;
+    installed) printf 'Installed CLI: %s (%s)\n' "$cli" "$installed_version" ;;
+    *) die 'Unexpected installer publication result.' ;;
+  esac
   case ":$PATH:" in
     *":$bin:"*) ;;
     *) printf 'To use soulsteads from this shell: export PATH=%q:$PATH\n' "$bin" ;;
   esac
-  printf 'Next: %q --agents-dir %q create my-agent --runtime opencode\n' "$cli" "$HOME/.soulsteads/home/agents"
+  if [[ $outcome == installed ]]; then
+    printf 'Next: %q --agents-dir %q create my-agent --runtime opencode\n' "$cli" "$HOME/.soulsteads/home/agents"
+  else
+    printf 'Existing Homes were not changed.\nNext: %q --help\n' "$cli"
+  fi
   return
 fi
 

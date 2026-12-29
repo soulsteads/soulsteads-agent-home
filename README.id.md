@@ -53,7 +53,7 @@ Setelah Python 3.11+, Git, `curl`, dan [`uv`](https://docs.astral.sh/uv/getting-
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
-Penginstal menambahkan `soulsteads` ke akun Anda tanpa membuat Home contoh. Jika menampilkan perintah `export PATH`, jalankan terlebih dahulu. Kemudian buat Home Anda sendiri:
+Penginstal menambahkan `soulsteads` ke akun Anda tanpa membuat Home contoh. Jalankan kembali perintah yang sama untuk memperbarui CLI di lokasi bawaan tanpa mengubah Home Anda. Jika menampilkan perintah `export PATH`, jalankan terlebih dahulu. Kemudian buat Home Anda sendiri:
 
 ```bash
 soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
