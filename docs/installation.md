@@ -29,7 +29,7 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/ma
 
 ### What gets installed
 
-The script selects the latest stable GitHub release, verifies its complete published checksum manifest and the wheel’s SHA-256, and installs it in a private per-user environment. The verified v0.4.0 wheel matches Homebrew. The installer trusts the project’s official release and its published checksums. The `soulsteads` launcher is published under `~/.soulsteads/bin` by default, or an absolute `SOULSTEADS_BIN_DIR` or `XDG_BIN_HOME` override, in that order. It refuses to replace an existing launcher. The private Python environment remains installation data under `XDG_DATA_HOME` or `~/.local/share`, not configuration.
+The script selects the latest stable GitHub release, verifies its complete published checksum manifest and the wheel’s SHA-256, and installs it in a private per-user environment. The verified v0.4.0 wheel matches Homebrew. The installer trusts the project’s official release and its published checksums. The `soulsteads` launcher is published under `~/.soulsteads/bin` by default, or an absolute `SOULSTEADS_BIN_DIR` or `XDG_BIN_HOME` override, in that order. Rerun the same command to upgrade the default installer-owned launcher; use `--version` to select an exact release. Verified repeat installs leave the launcher unchanged. Existing Homes are not changed. Source installs, custom launcher locations and unrelated files still refuse replacement. Each release has its own private Python environment under `XDG_DATA_HOME` or `~/.local/share`, not configuration.
 
 ### Verify the CLI
 
@@ -39,7 +39,7 @@ The installer checks and prints the CLI version before publishing the launcher. 
 
 ### Install an exact version
 
-To install an exact supported release instead, select its tag:
+Save the installer locally, then select the exact supported release tag.
 
 ```bash
 bash install.sh --version v0.4.0

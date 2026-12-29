@@ -53,7 +53,7 @@ Agent Home 将指令、可复用技能和笔记存放于你掌控的文件夹中
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
-安装程序将 `soulsteads` 添加到你的账户，不会创建示例 Home。如果显示 `export PATH` 命令，请先运行它，再创建自己的 Home：
+安装程序将 `soulsteads` 添加到你的账户，不会创建示例 Home。 再次运行相同的命令即可更新默认安装位置的 CLI，不会更改你的 Home。如果显示 `export PATH` 命令，请先运行它，再创建自己的 Home：
 
 ```bash
 soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
