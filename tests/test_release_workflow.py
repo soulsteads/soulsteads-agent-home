@@ -215,6 +215,41 @@ fi
                 self.assertFalse((home / "data").exists())
                 self.assertFalse((home / "bin").exists())
 
+    def test_interrupted_publication_retains_active_or_prepared_slot(self):
+        installer = COLLECTOR.parent.parent / "install.sh"
+        if not installer.is_file():
+            self.skipTest("requires Bash installer from source checkout")
+        script = installer.read_text()
+        start = script.index("  cleanup_install() {")
+        stop = script.index("\n  trap cleanup_install EXIT", start)
+        cleanup = script[start:stop]
+        for scenario in ("active", "prepared", "unpublished"):
+            with self.subTest(scenario=scenario):
+                root = self.root / scenario
+                root.mkdir(mode=0o700)
+                work = root / "scratch"
+                work.mkdir(mode=0o700)
+                slot = root / "install.ABCDef12"
+                slot.mkdir(mode=0o700)
+                executable = slot / "soulsteads"
+                executable.write_bytes(b"fixture")
+                launcher = root / "launcher"
+                if scenario == "active":
+                    launcher.symlink_to(executable)
+                elif scenario == "prepared":
+                    (slot / "release.json").write_text("{}")
+                # Simulate the shell's exit trap before the successful
+                # publication status was assigned. Execute the exact cleanup
+                # function, no injected production failure hook.
+                env = dict(os.environ, work=str(work), install=str(slot),
+                           launcher=str(launcher), published="0")
+                result = subprocess.run(["bash", "-c", "set -eu\n" + cleanup + "\ncleanup_install"], env=env, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse(work.exists())
+                self.assertEqual(slot.exists(), scenario != "unpublished")
+                if scenario == "active":
+                    self.assertEqual(launcher.read_bytes(), b"fixture")
+
     def test_exact_output_and_manifest(self):
         result = self.collect()
         self.assertEqual(result.returncode, 0, result.stderr)

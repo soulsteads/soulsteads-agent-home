@@ -26,7 +26,7 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/ma
 
 ### What gets installed
 
-The script selects the latest stable GitHub release, verifies its complete published checksum manifest and the wheel’s SHA-256, and installs it in a private per-user environment. The verified v0.4.0 wheel matches Homebrew. The installer trusts the project’s official release and its published checksums. The `soulsteads` launcher is published under `~/.soulsteads/bin` by default, or an absolute `SOULSTEADS_BIN_DIR` or `XDG_BIN_HOME` override, in that order. It refuses to replace an existing launcher. The private Python environment remains installation data under `XDG_DATA_HOME` or `~/.local/share`, not configuration.
+The script selects the latest stable GitHub release, verifies its complete published checksum manifest and the wheel’s SHA-256, and installs it in a private per-user environment. The verified v0.4.0 wheel matches Homebrew. The installer trusts the project’s official release and its published checksums. The `soulsteads` launcher is published under `~/.soulsteads/bin` by default, or an absolute `SOULSTEADS_BIN_DIR` or `XDG_BIN_HOME` override, in that order. Rerun the same command to upgrade the default installer-owned launcher; use `--version` to select an exact release. Verified repeat installs leave the launcher unchanged. Existing Homes are not changed. Source installs, custom launcher locations and unrelated files still refuse replacement. Each release has its own private Python environment under `XDG_DATA_HOME` or `~/.local/share`, not configuration.
 
 ### Verify the CLI
 
@@ -36,10 +36,10 @@ The installer checks and prints the CLI version before publishing the launcher. 
 
 ### Install an exact version
 
-To install an exact supported release instead, select its tag:
+Save the installer locally, then select the exact supported release tag.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash -s -- --version v0.4.0
+bash install.sh --version v0.4.0
 ```
 
 When you explicitly choose a published prerelease, the installer can use the available universal Python wheel before all platform archives are ready. This partial-release check requires `jq` and HTTPS access to `api.github.com`. If GitHub's API is unavailable or rate-limited, wait and retry; the installer cannot confirm the prerelease until the check succeeds. The selected wheel must appear in the official release with matching published checksums; regular release installs still require the full manifest. Prereleases are for testing and are never selected by the default command. In particular, v0.4.1 has a known Git 2.47 issue when saving selected workspace files; wait for the fixed release for that workflow.
@@ -47,7 +47,7 @@ When you explicitly choose a published prerelease, the installer can use the ava
 To build directly from the official main branch (requires local Python 3.11+, Git and uv):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash -s -- --source
+bash install.sh --source
 ```
 
 The source option resolves and checks out one exact main commit, verifies the existing Platform source contract, then calls its `build.sh`. It creates a private environment without overwriting an existing launcher. It does not fall back to source after a failed release download. Historical v0.3.0 reports installed package metadata because its CLI predates `--version`; v0.1.0 has no supported release wheel.

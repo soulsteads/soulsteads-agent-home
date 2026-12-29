@@ -53,7 +53,7 @@ Agent Home хранит инструкции, повторно использу�
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
-Установщик добавляет `soulsteads` в вашу учётную запись, не создавая пример Home. Если он выводит команду `export PATH`, сначала выполните её. Затем создайте собственный Home:
+Установщик добавляет `soulsteads` в вашу учётную запись, не создавая пример Home. Повторно выполните ту же команду, чтобы обновить CLI в стандартном расположении, не изменяя ваши Home. Если он выводит команду `export PATH`, сначала выполните её. Затем создайте собственный Home:
 
 ```bash
 soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode

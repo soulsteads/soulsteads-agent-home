@@ -63,11 +63,10 @@ jobs:
           git -C "$HOME/.soulsteads/home/agents/my-agent" rev-parse --verify HEAD
           "$bin/soulsteads" verify "$HOME/.soulsteads/home/agents/my-agent"
           before=$(readlink "$bin/soulsteads")
-          if cat install.sh | bash; then
-            echo "Expected refusal to replace installed launcher" >&2
-            exit 1
-          fi
+          cat install.sh | bash | tee "$TMPDIR/reinstall.log"
+          grep -F 'Already installed:' "$TMPDIR/reinstall.log"
           test "$(readlink "$bin/soulsteads")" = "$before"
+          test -f "$HOME/.soulsteads/home/agents/my-agent/AGENTS.md"
           cat install.sh | PATH="$bin:$PATH" bash -s -- --installed | tee "$TMPDIR/check.log"
           demos=("$TMPDIR"/soulsteads-agent-home.*)
           test "${#demos[@]}" -eq 1
@@ -97,9 +96,48 @@ jobs:
             "$launcher" --help >/dev/null
             test ! -e "$HOME/.soulsteads/home"
             before=$(readlink "$launcher")
-            if cat install.sh | bash -s -- "${args[@]}"; then exit 1; fi
+            if [[ $channel == historical ]]; then
+              cat install.sh | bash -s -- "${args[@]}"
+            elif cat install.sh | bash -s -- "${args[@]}"; then
+              echo 'Expected source installation to refuse existing launcher' >&2
+              exit 1
+            fi
             test "$(readlink "$launcher")" = "$before"
           done
+          export HOME="$fixture/upgrade" XDG_DATA_HOME="$fixture/upgrade/data"
+          mkdir -m700 "$HOME"
+          cat install.sh | bash -s -- --version v0.4.0
+          launcher="$HOME/.soulsteads/bin/soulsteads"
+          old=$(readlink "$launcher")
+          # Historical uv slots used hard-linked package metadata and lacked a receipt.
+          old_slot=${old%/venv/bin/soulsteads}
+          rm "$old_slot/release.json"
+          metadata=$(find "$old_slot/venv/lib" -path '*/soulsteads-0.4.0.dist-info/METADATA')
+          ln "$metadata" "$fixture/cached-wheel-metadata"
+          mkdir -p "$HOME/.soulsteads/home/agents/custom"
+          printf 'keep me\n' > "$HOME/.soulsteads/home/agents/custom/sentinel"
+          cat install.sh | bash -s -- --version v0.4.2
+          test "$("$launcher" --version)" = 'soulsteads 0.4.2'
+          test "$(readlink "$launcher")" != "$old"
+          test -x "$old"
+          test "$(cat "$HOME/.soulsteads/home/agents/custom/sentinel")" = 'keep me'
+          new=$(readlink "$launcher")
+          cat install.sh | bash -s -- --version v0.4.2
+          test "$(readlink "$launcher")" = "$new"
+          # Simulate an interpreter removed from the old private venv. Never
+          # execute its CLI to detect this: a fresh verified slot must repair it.
+          rm "${new%/soulsteads}/python"
+          cat install.sh | bash -s -- --version v0.4.2
+          test "$(readlink "$launcher")" != "$new"
+          test "$("$launcher" --version)" = 'soulsteads 0.4.2'
+          test "$(cat "$HOME/.soulsteads/home/agents/custom/sentinel")" = 'keep me'
+          # Unknown canonical paths and custom launchers stay no-clobber.
+          export HOME="$fixture/foreign" XDG_DATA_HOME="$fixture/foreign/data"
+          mkdir -m700 -p "$HOME/.soulsteads/bin"
+          printf 'unrelated executable\n' > "$HOME/.soulsteads/bin/soulsteads"
+          chmod 700 "$HOME/.soulsteads/bin/soulsteads"
+          if cat install.sh | bash; then exit 1; fi
+          test "$(cat "$HOME/.soulsteads/bin/soulsteads")" = 'unrelated executable'
           export HOME="$fixture/invalid" XDG_DATA_HOME="$fixture/invalid/data"
           mkdir -m700 "$HOME"
           if cat install.sh | bash -s -- --version invalid; then exit 1; fi
