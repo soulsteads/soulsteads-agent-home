@@ -17,6 +17,8 @@ Agent Home keeps instructions, reusable skills, and notes in a folder you contro
 
 **For example:** Put your team's code-review checklist in `AGENTS.md`, give each agent its own Home, and save a checkpoint in local Git. Later, keep those instructions when trying another supported runtime.
 
+[Build and test the container image](docs/container-image.md)
+
 ## Why Agent Home?
 
 - **Reuse the way you work.** Give a coding helper a review checklist or a research agent your citation preferences.

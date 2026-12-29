@@ -1,0 +1,16 @@
+# Send only the source and notices used by this image.
+**
+!LICENSE
+!NOTICE
+!soulsteads/**/*.py
+!soulsteads/*.py
+!soulsteads/assets/**
+!soulsteads/_platform/components.json
+!scripts/container-home
+
+**/.env
+**/.env.*
+**/*.key
+**/*.pem
+**/__pycache__
+**/*.pyc
