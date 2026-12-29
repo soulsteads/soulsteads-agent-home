@@ -22,6 +22,10 @@ For a bug report, include the version or commit, the steps to reproduce, and wha
 
 ## Check your change locally
 
+Run `./validate.sh` before requesting review. Include the results and any
+skipped checks in your PR. GitHub runs a short Linux check on pull requests.
+Dispatch full platform and packaging workflows for release candidates.
+
 Build from the repository root with Python 3.11+ and [uv](https://docs.astral.sh/uv/):
 
 ```sh

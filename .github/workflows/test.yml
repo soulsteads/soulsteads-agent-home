@@ -1,7 +1,6 @@
 name: Test
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -35,7 +34,7 @@ jobs:
         if: matrix.python == '3.11'
         env:
           QUICKSTART_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          QUICKSTART_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          QUICKSTART_REF: ${{ github.sha }}
         run: |
           set -euo pipefail
           runner_temp=$(cd -P -- "$RUNNER_TEMP" && pwd -P)

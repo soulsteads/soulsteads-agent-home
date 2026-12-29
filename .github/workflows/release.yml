@@ -1,9 +1,6 @@
 name: Agent Home release packages
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       expected_sha:

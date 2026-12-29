@@ -51,9 +51,9 @@ class DebianPackageTests(unittest.TestCase):
 
 
 class DebianWorkflowTests(unittest.TestCase):
-    def test_build_only_workflow_is_pr_and_manual_with_pinned_actions(self):
+    def test_build_only_workflow_is_manual_with_pinned_actions(self):
         workflow = (ROOT / ".github/workflows/deb.yml").read_text(encoding="utf-8")
-        self.assertIn("pull_request:", workflow)
+        self.assertNotIn("pull_request:", workflow)
         self.assertIn("workflow_dispatch:", workflow)
         self.assertNotIn("release:", workflow)
         self.assertIn("scripts/build-deb.sh --out-dir", workflow)
