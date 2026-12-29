@@ -15,6 +15,12 @@ run --entrypoint sh "$image" -ec '
     test "$(id -u)" = 10001 && test -w /data && test -r /usr/share/doc/soulsteads-agent-home/NOTICE
 '
 run "$image" --version
+# Creating a Home does not import the project launch adapters.
+run --entrypoint python3 "$image" -I -B -c '
+import sys
+sys.path.insert(0, "/opt/agent-home")
+from soulsteads.project_adapters import claude, codex, context, opencode, resources
+'
 run "$image" --agents-dir /data/agents create example --runtime opencode
 run "$image" --agents-dir /data/agents verify example --format text | grep -F "Home checks (offline): passed"
 run "$image" --agents-dir /data/agents log example | grep -F "Initialize agent home"

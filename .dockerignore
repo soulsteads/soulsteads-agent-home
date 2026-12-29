@@ -2,7 +2,9 @@
 **
 !LICENSE
 !NOTICE
-!soulsteads/**/*.py
+# Podman needs explicit parent paths for nested Python modules.
+!soulsteads/_platform/*.py
+!soulsteads/project_adapters/*.py
 !soulsteads/*.py
 !soulsteads/assets/**
 !soulsteads/_platform/components.json
