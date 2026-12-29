@@ -1,0 +1,32 @@
+name: Pull request checks
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git diff --check HEAD^ HEAD
+      - name: Keep full hashes out of review text
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if { printf '%s\n' "$TITLE" "$BODY"; git log --format=%B HEAD^..HEAD^2; } |
+            grep -Ei '[0-9a-f]{40,}' >/dev/null; then
+            echo "Use a release tag or short commit ID in PRs and commit messages."
+            exit 1
+          fi
+      - run: ./validate.sh --quick

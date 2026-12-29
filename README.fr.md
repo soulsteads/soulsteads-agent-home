@@ -4,7 +4,7 @@
 
 Le [README en anglais](README.md) fait foi ; cette traduction peut ne pas intégrer les dernières mises à jour.
 
-<!-- English source: README.md at 3d90d3e32ad7d273faab45782574ece3158b9ca5 (blob 8691004818e7a324c79a8dea891948365f9584de). -->
+<!-- English source: README.md at 3d90d3e32ad7 (blob 8691004818e7). -->
 
 ![Agent Home : gardez votre agent portable](assets/masthead.svg)
 
