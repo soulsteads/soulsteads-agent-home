@@ -395,10 +395,10 @@ cli, launcher, data = map(Path, sys.argv[1:4])
 tag, digest, wheel, expected_json = sys.argv[4:]
 uid = os.getuid()
 
-def owned(path, directory=False):
+def owned(path, directory=False, *, cached=False):
     info = path.lstat()
     if info.st_uid != uid or info.st_mode & 0o022 or not (
-        stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+        stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and (cached or info.st_nlink == 1)
     ):
         sys.exit("Unsafe Agent Home installation; refusing to overwrite.")
     return info
@@ -427,13 +427,15 @@ def slot_for(target):
         sys.exit("Agent Home package identity could not be verified; refusing to overwrite.")
     metadata = candidates[0]
     owned(metadata.parent, True)
-    owned(metadata)
+    # Historical uv installations hard-linked private cached package files.
+    # The launcher, configuration and receipt still require single-link data.
+    owned(metadata, cached=True)
     package = BytesParser().parsebytes(metadata.read_bytes())
     if package.get("Name") != "soulsteads" or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", package.get("Version", "")):
         sys.exit("Existing installation is not an Agent Home release; refusing to overwrite.")
     return slot, metadata.parent.parent, package.get("Version")
 
-def matches_wheel(site):
+def matches_wheel(site, *, cached=False):
     # Compare previously verified wheel payload files, without executing the
     # installed CLI. The installer generates its own script and RECORD.
     try:
@@ -449,7 +451,7 @@ def matches_wheel(site):
                     if parent == site:
                         break
                     owned(parent, True)
-                owned(path)
+                owned(path, cached=cached)
                 if path.read_bytes() != archive.read(entry):
                     return False
         return True
@@ -505,7 +507,7 @@ with os.fdopen(fd, "rb") as lock:
             except (ValueError, OSError):
                 sys.exit("Invalid Agent Home release receipt; refusing to overwrite.")
             if (saved == receipt_for(target, slot) and previous_version == tag[1:]
-                    and same_interpreter(target, cli) and matches_wheel(site)):
+                    and same_interpreter(target, cli) and matches_wheel(site, cached=True)):
                 print("unchanged")
                 sys.exit(0)
     new_slot, site, version = slot_for(cli)

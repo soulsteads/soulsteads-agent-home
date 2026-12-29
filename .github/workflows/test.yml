@@ -109,8 +109,11 @@ jobs:
           cat install.sh | bash -s -- --version v0.4.0
           launcher="$HOME/.soulsteads/bin/soulsteads"
           old=$(readlink "$launcher")
-          # A historical installed slot from before receipt support remains eligible.
-          rm "${old%/venv/bin/soulsteads}/release.json"
+          # Historical uv slots used hard-linked package metadata and lacked a receipt.
+          old_slot=${old%/venv/bin/soulsteads}
+          rm "$old_slot/release.json"
+          metadata=$(find "$old_slot/venv/lib" -path '*/soulsteads-0.4.0.dist-info/METADATA')
+          ln "$metadata" "$fixture/cached-wheel-metadata"
           mkdir -p "$HOME/.soulsteads/home/agents/custom"
           printf 'keep me\n' > "$HOME/.soulsteads/home/agents/custom/sentinel"
           cat install.sh | bash -s -- --version v0.4.2
