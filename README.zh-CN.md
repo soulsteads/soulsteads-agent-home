@@ -4,7 +4,7 @@
 
 [英文 README](README.md) 是权威版本；译文可能滞后于更新。
 
-<!-- English source: README.md at 3d90d3e32ad7d273faab45782574ece3158b9ca5 (blob 8691004818e7a324c79a8dea891948365f9584de). -->
+<!-- English source: README.md at 3d90d3e32ad7 (blob 8691004818e7). -->
 
 ![Agent Home：让智能体随身迁移](assets/masthead.svg)
 

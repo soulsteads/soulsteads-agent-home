@@ -18,6 +18,9 @@ requirements.
 
 ## One-command install
 
+Run the optional `bash install.sh` commands from a checkout of this
+repository. The standard installer needs no extra arguments.
+
 Run this in Bash on a machine with Python 3.11+, Git, `curl`, and [`uv`](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```bash
@@ -39,7 +42,7 @@ The installer checks and prints the CLI version before publishing the launcher. 
 To install an exact supported release instead, select its tag:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash -s -- --version v0.4.0
+bash install.sh --version v0.4.0
 ```
 
 When you explicitly choose a published prerelease, the installer can use the available universal Python wheel before all platform archives are ready. This partial-release check requires `jq` and HTTPS access to `api.github.com`. If GitHub's API is unavailable or rate-limited, wait and retry; the installer cannot confirm the prerelease until the check succeeds. The selected wheel must appear in the official release with matching published checksums; regular release installs still require the full manifest. Prereleases are for testing and are never selected by the default command. In particular, v0.4.1 has a known Git 2.47 issue when saving selected workspace files; wait for the fixed release for that workflow.
@@ -47,7 +50,7 @@ When you explicitly choose a published prerelease, the installer can use the ava
 To build directly from the official main branch (requires local Python 3.11+, Git and uv):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash -s -- --source
+bash install.sh --source
 ```
 
 The source option resolves and checks out one exact main commit, verifies the existing Platform source contract, then calls its `build.sh`. It creates a private environment without overwriting an existing launcher. It does not fall back to source after a failed release download. Historical v0.3.0 reports installed package metadata because its CLI predates `--version`; v0.1.0 has no supported release wheel.
