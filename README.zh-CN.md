@@ -56,12 +56,12 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/ma
 安装程序将 `soulsteads` 添加到你的账户，不会创建示例 Home。 再次运行相同的命令即可更新默认安装位置的 CLI，不会更改你的 Home。如果显示 `export PATH` 命令，请先运行它，再创建自己的 Home：
 
 ```bash
-soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
+soulsteads create helper --runtime opencode
 ```
 
-编辑 `~/.soulsteads/home/agents/helper` 中的 `SOUL.md`，给智能体设定角色。安装并登录 OpenCode 后，使用 `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper` 启动。
+编辑 `~/.soulsteads/home/agents/helper` 中的 `SOUL.md`，给智能体设定角色。安装并登录 OpenCode 后，使用 `soulsteads run helper` 启动。
 
-快速入门安装 GitHub 的最新稳定版本。已验证的 v0.4.0 版本与 Homebrew 一致。使用 v0.4.0 时，请显式指定上述智能体目录；当前源码默认使用该目录，不迁移旧数据，也不会回退到旧路径。运行 `soulsteads --version` 确认。此版本支持经审查的 Hermes 导入、直接启动和拒绝技能草稿。运行时特定功能所需的可选依赖请参阅[安装指南](docs/installation.md)。
+运行 `soulsteads --version` 验证安装。从 v0.4.2 起，默认目录为 `~/.soulsteads/home/agents`。已有的 Home 仍保留在原位置。有关可选依赖项，请参阅[安装指南](docs/installation.md)。
 
 <a id="create-an-agent"></a>
 [所需条件及其他安装方式](docs/installation.md) · [创建、编辑和启动 Home](docs/home-workflow.md)

@@ -57,12 +57,12 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/ma
 The installer adds `soulsteads` to your account without creating an example Home. Run the same command again to upgrade the default installer-owned CLI without changing your Homes. If it prints an `export PATH` command, run that first. Then create your own Home:
 
 ```bash
-soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
+soulsteads create helper --runtime opencode
 ```
 
-Edit `SOUL.md` in `~/.soulsteads/home/agents/helper` to give your agent a role. Once OpenCode is installed and signed in, start it with `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper`.
+Edit `SOUL.md` in `~/.soulsteads/home/agents/helper` to give your agent a role. Once OpenCode is installed and signed in, start it with `soulsteads run helper`.
 
-The quickstart installs the latest stable GitHub release. The verified v0.4.0 release matches Homebrew. Use the explicit agent directory above with v0.4.0; current source uses it by default without migration or fallback. Run `soulsteads --version` to confirm. This release includes reviewed Hermes imports, direct launch, and rejecting skill drafts. See the [installation guide](docs/installation.md) for optional dependencies needed by runtime-specific features.
+Run `soulsteads --version` to verify the installation. Starting with v0.4.2, the default directory is `~/.soulsteads/home/agents`. Existing Homes stay where they are. See the [installation guide](docs/installation.md) for optional dependencies.
 
 <a id="create-an-agent"></a>
 To test a specific published prerelease, use the installer with its exact `--version` tag. An incomplete prerelease also needs `jq` and HTTPS access to `api.github.com`; the default command still installs stable. See the [exact-version instructions](docs/installation.md#install-an-exact-version).

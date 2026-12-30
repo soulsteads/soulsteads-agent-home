@@ -29,11 +29,11 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/ma
 
 ### What gets installed
 
-The script selects the latest stable GitHub release, verifies its complete published checksum manifest and the wheel’s SHA-256, and installs it in a private per-user environment. The verified v0.4.0 wheel matches Homebrew. The installer trusts the project’s official release and its published checksums. The `soulsteads` launcher is published under `~/.soulsteads/bin` by default, or an absolute `SOULSTEADS_BIN_DIR` or `XDG_BIN_HOME` override, in that order. Rerun the same command to upgrade the default installer-owned launcher; use `--version` to select an exact release. Verified repeat installs leave the launcher unchanged. Existing Homes are not changed. Source installs, custom launcher locations and unrelated files still refuse replacement. Each release has its own private Python environment under `XDG_DATA_HOME` or `~/.local/share`, not configuration.
+The script selects the latest stable GitHub release, verifies its complete published checksum manifest and the wheel’s SHA-256, and installs it in a private per-user environment. The installer trusts the project’s official release and its published checksums. The `soulsteads` launcher is published under `~/.soulsteads/bin` by default, or an absolute `SOULSTEADS_BIN_DIR` or `XDG_BIN_HOME` override, in that order. Rerun the same command to upgrade the default installer-owned launcher; use `--version` to select an exact release. Verified repeat installs leave the launcher unchanged. Existing Homes are not changed. Source installs, custom launcher locations and unrelated files still refuse replacement. Each release has its own private Python environment under `XDG_DATA_HOME` or `~/.local/share`, not configuration.
 
 ### Verify the CLI
 
-The installer checks and prints the CLI version before publishing the launcher. If it prints an `export PATH` command, run that command, then run `soulsteads --version`. [Create your own Home](../README.md#get-started) as a separate step. Current source creates named profiles under `~/.soulsteads/home/agents/<name>`; the published v0.4.0 CLI needs the explicit `--agents-dir "$HOME/.soulsteads/home/agents"` option for that root. No old profiles are moved or searched. Installation does not create a Home, log into a model, run an agent or start a service.
+The installer checks and prints the CLI version before publishing the launcher. If it prints an `export PATH` command, run that command, then run `soulsteads --version`. [Create your own Home](../README.md#get-started) as a separate step. Starting with v0.4.2, named profiles use `~/.soulsteads/home/agents/<name>` by default. For v0.4.0, use the explicit `--agents-dir "$HOME/.soulsteads/home/agents"` option for that root. No old profiles are moved or searched. Installation does not create a Home, log into a model, run an agent or start a service.
 
 <a id="optional-offline-developer-check"></a>
 
@@ -42,10 +42,12 @@ The installer checks and prints the CLI version before publishing the launcher. 
 Save the installer locally, then select the exact supported release tag.
 
 ```bash
-bash install.sh --version v0.4.0
+bash install.sh --version v0.4.2
 ```
 
-When you explicitly choose a published prerelease, the installer can use the available universal Python wheel before all platform archives are ready. This partial-release check requires `jq` and HTTPS access to `api.github.com`. If GitHub's API is unavailable or rate-limited, wait and retry; the installer cannot confirm the prerelease until the check succeeds. The selected wheel must appear in the official release with matching published checksums; regular release installs still require the full manifest. Prereleases are for testing and are never selected by the default command. In particular, v0.4.1 has a known Git 2.47 issue when saving selected workspace files; wait for the fixed release for that workflow.
+When you explicitly choose a published prerelease, the installer can use the available universal Python wheel before all platform archives are ready. This partial-release check requires `jq` and HTTPS access to `api.github.com`. If GitHub's API is unavailable or rate-limited, wait and retry; the installer cannot confirm the prerelease until the check succeeds. The selected wheel must appear in the official release with matching published checksums; regular release installs still require the full manifest. Prereleases are for testing and are never selected by the default command.
+
+If Git 2.47 fails to save selected workspace files with v0.4.1, upgrade to [v0.4.2](https://github.com/soulsteads/soulsteads-agent-home/releases/tag/v0.4.2) or later.
 
 To build directly from the official main branch (requires local Python 3.11+, Git and uv):
 
@@ -76,7 +78,7 @@ tar -xf "$SOURCE_ARCHIVE" -C source
 # directory, use ./source/<directory> in place of ./source on the next line.
 python3 -m venv .venv
 .venv/bin/python -m pip wheel --no-deps --wheel-dir dist ./source
-.venv/bin/python -m pip install './dist/soulsteads-0.4.0-py3-none-any.whl[settings]'
+.venv/bin/python -m pip install './dist/soulsteads-0.4.2-py3-none-any.whl[settings]'
 export PATH="$PWD/.venv/bin:$PATH"
 soulsteads --help
 ```
@@ -110,7 +112,7 @@ installed separately. Git is required to create and version Homes.
 ## Debian package
 
 The release has a single architecture-independent Debian package. Verify it
-against the release manifest before installing with `apt install ./soulsteads-agent-home_0.4.0_all.deb`.
+against the release manifest before installing with `apt install ./soulsteads-agent-home_0.4.2_all.deb`.
 
 For Debian 13 or later, build a binary package from a clean checkout with
 `uv` and `dpkg-deb` available. This does not install the package or activate a
@@ -235,8 +237,8 @@ for the separately scoped memory behavior.
 
 ## Release package verification
 
-The release workflow builds the package matrix on pull requests and on the
-exact main commit. It produces an Actions artifact named
+Dispatch the [release workflow](../.github/workflows/release.yml) on `main`
+with the reviewed commit as `expected_sha`. It produces an Actions artifact named
 `verified-agent-home-release-<commit>` with the wheel, source distribution,
 four platform archives, one Debian package, and `SHA256SUMS`. Both Linux jobs
 install the same collected Debian asset. Each package build also verifies that

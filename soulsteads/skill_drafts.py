@@ -9,9 +9,9 @@ import re
 import stat
 
 from . import core
-from .hermes_import import SLUG, _absolute, _identity, _open_dir
+from .hermes_import import SLUG, _absolute, _open_dir
 from .native_config import _NativeSnapshot, _open_relative_dir, _read, _verify_root
-from .publication import cooperative_lock, publish_file
+from .publication import _identity, cooperative_lock, publish_file
 
 _SKILL_LIMIT = 128 * 1024
 # JSON escaping can expand a byte to six characters, for two skill versions.

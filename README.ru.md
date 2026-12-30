@@ -56,12 +56,12 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/ma
 Установщик добавляет `soulsteads` в вашу учётную запись, не создавая пример Home. Повторно выполните ту же команду, чтобы обновить CLI в стандартном расположении, не изменяя ваши Home. Если он выводит команду `export PATH`, сначала выполните её. Затем создайте собственный Home:
 
 ```bash
-soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
+soulsteads create helper --runtime opencode
 ```
 
-Отредактируйте `SOUL.md` в `~/.soulsteads/home/agents/helper`, чтобы задать роль агента. После установки OpenCode и авторизации запустите его командой `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper`.
+Отредактируйте `SOUL.md` в `~/.soulsteads/home/agents/helper`, чтобы задать роль агента. После установки OpenCode и авторизации запустите его командой `soulsteads run helper`.
 
-Быстрый старт устанавливает последнюю стабильную версию с GitHub. Проверенная версия v0.4.0 соответствует Homebrew. Для v0.4.0 используйте явно указанный выше каталог агентов; текущий исходный код использует его по умолчанию, без миграции или возврата к старому пути. Проверьте версию командой `soulsteads --version`. В этой версии поддерживаются проверяемый импорт из Hermes, прямой запуск и отклонение черновиков навыков. Дополнительные зависимости функций отдельных сред выполнения описаны в [руководстве по установке](docs/installation.md).
+Проверьте установку командой `soulsteads --version`. Начиная с v0.4.2 каталог по умолчанию — `~/.soulsteads/home/agents`. Существующие Home остаются на прежних местах. Дополнительные зависимости описаны в [руководстве по установке](docs/installation.md).
 
 <a id="create-an-agent"></a>
 [Требования и другие способы установки](docs/installation.md) · [Создание, редактирование и запуск Home](docs/home-workflow.md)

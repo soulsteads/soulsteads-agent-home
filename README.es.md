@@ -56,12 +56,12 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/ma
 El instalador añade `soulsteads` a tu cuenta sin crear un Home de ejemplo. Ejecuta el mismo comando otra vez para actualizar la CLI instalada en la ubicación predeterminada sin modificar tus Homes. Si muestra un comando `export PATH`, ejecútalo primero. Después crea tu propio Home:
 
 ```bash
-soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
+soulsteads create helper --runtime opencode
 ```
 
-Edita `SOUL.md` en `~/.soulsteads/home/agents/helper` para asignar un rol al agente. Una vez instalado OpenCode y con la sesión iniciada, arráncalo con `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper`.
+Edita `SOUL.md` en `~/.soulsteads/home/agents/helper` para asignar un rol al agente. Una vez instalado OpenCode y con la sesión iniciada, arráncalo con `soulsteads run helper`.
 
-La guía rápida instala la última versión estable de GitHub. La versión verificada v0.4.0 coincide con Homebrew. Con v0.4.0, usa el directorio de agentes explícito indicado arriba; el código fuente actual lo usa de forma predeterminada, sin migración ni rutas alternativas antiguas. Ejecuta `soulsteads --version` para confirmarlo. Esta versión incluye importaciones de Hermes revisadas, inicio directo y rechazo de borradores de habilidades. Consulta la [guía de instalación](docs/installation.md) para conocer las dependencias opcionales de las funciones específicas de cada entorno de ejecución.
+Comprueba la instalación con `soulsteads --version`. Desde la versión v0.4.2, el directorio predeterminado es `~/.soulsteads/home/agents`. Los Homes existentes se conservan en su ubicación original. Consulta las dependencias opcionales en la [guía de instalación](docs/installation.md).
 
 <a id="create-an-agent"></a>
 [Requisitos y otras formas de instalación](docs/installation.md) · [Crear, editar e iniciar un Home](docs/home-workflow.md)

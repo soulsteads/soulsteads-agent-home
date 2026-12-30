@@ -338,8 +338,7 @@ def delete_jsonc(text: str, path: tuple[str, ...]) -> str:
             )
             parse_jsonc(result)
             return result
-        else:
-            start, end = key_start, value_span[1]
+        start, end = key_start, value_span[1]
     result = text[:start] + text[end:]
     parse_jsonc(result)
     return result
