@@ -17,6 +17,10 @@ Agent Home keeps instructions, reusable skills, and notes in a folder you contro
 
 **For example:** Put your team's code-review checklist in `AGENTS.md`, give each agent its own Home, and save a checkpoint in local Git. Later, keep those instructions when trying another supported runtime.
 
+![Agent Home terminal demo: create a reviewer Home with Pi, switch it to Codex, and verify that only the runtime selection changed](assets/agent-home-runtime-demo.gif)
+
+*The Agent Home CLI switches a sample Home from Pi to Codex without changing its instructions or skills. No agent session is started.*
+
 [Build and test the container image](docs/container-image.md)
 
 ## Why Agent Home?
@@ -50,7 +54,7 @@ With Python 3.11+, Git, `curl`, and [`uv`](https://docs.astral.sh/uv/getting-sta
 curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/main/install.sh | bash
 ```
 
-The installer adds `soulsteads` to your account without creating an example Home. If it prints an `export PATH` command, run that first. Then create your own Home:
+The installer adds `soulsteads` to your account without creating an example Home. Run the same command again to upgrade the default installer-owned CLI without changing your Homes. If it prints an `export PATH` command, run that first. Then create your own Home:
 
 ```bash
 soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode

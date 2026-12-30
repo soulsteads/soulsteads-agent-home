@@ -23,16 +23,9 @@ gitlink before fetching the exact public commit over HTTPS without credentials.
 It then verifies the committed generated bundle using the pinned Platform
 consumer verifier, followed by the product's independent artifact verifier.
 CI runs this before using the generated helpers. For an already initialized
-checkout, use the offline verifier directly:
+checkout, verify the Python package offline as follows. Use the fresh checkout check above for the full component comparison.
 
 ```bash
-python3 -B platform/tooling/component_bundle.py verify-consumer \
-  --consumer . \
-  --bundle soulsteads/_platform \
-  --commit ea2e08ec4a86508fa34d7a32b639c0ee8504b59a \
-  --component python-debian-version \
-  --component python-json-pairs \
-  --manifest-sha256 02a2237176be3ff448779361d3e0e8d496f8dcd2c9f51531f675c4e702c05c04
 python3 -I -B scripts/verify-platform-components.py
 ```
 
@@ -42,7 +35,7 @@ Review the new Platform source revision independently; update the gitlink,
 generated bundle, manifest pin and CI's reviewed literals together. Export
 only the selected components from the reviewed commit in the local Platform
 checkout to a new directory outside that checkout. The
-[Platform component distribution guide](https://github.com/soulsteads/soulsteads-platform/blob/ea2e08ec4a86508fa34d7a32b639c0ee8504b59a/docs/component-distribution.md)
+[Platform component distribution guide](https://github.com/soulsteads/soulsteads-platform/blob/ea2e08ec4a86/docs/component-distribution.md)
 explains the export and verification commands. Never edit generated helper
 files or silently update the pin to match changed bundle contents.
 
