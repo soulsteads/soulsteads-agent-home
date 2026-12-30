@@ -14,7 +14,8 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from . import core, publication
-from .hermes_import import _identity, _open_dir
+from .hermes_import import _open_dir
+from .publication import _identity
 from .memory_automation import CALLBACK_DEFAULTS, effective_policy, validate
 from .native_config import _open_relative_dir, _read, _verify_root, validate_hindsight
 from ._platform.platform_json_pairs import unique_object_pairs

@@ -11,7 +11,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import core
-from .hermes_import import _identity, _open_dir
+from .hermes_import import _open_dir
+from .publication import _identity
 from .runtimes import CODEX_BEGIN, CODEX_END, IDENTITY_FILES, digest, render_all
 from ._platform.platform_json_pairs import unique_object_pairs
 
@@ -976,7 +977,7 @@ def _sync_locked(
             _verify_root(home, root_chain)
             snapshot.verify()
         ordered = list(publications.items())
-        for index, (relative, text) in enumerate(ordered):
+        for relative, text in ordered:
             try:
                 _verify_for_publish(
                     home,

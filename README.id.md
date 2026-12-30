@@ -56,12 +56,12 @@ curl -fsSL https://raw.githubusercontent.com/soulsteads/soulsteads-agent-home/ma
 Penginstal menambahkan `soulsteads` ke akun Anda tanpa membuat Home contoh. Jalankan kembali perintah yang sama untuk memperbarui CLI di lokasi bawaan tanpa mengubah Home Anda. Jika menampilkan perintah `export PATH`, jalankan terlebih dahulu. Kemudian buat Home Anda sendiri:
 
 ```bash
-soulsteads --agents-dir "$HOME/.soulsteads/home/agents" create helper --runtime opencode
+soulsteads create helper --runtime opencode
 ```
 
-Sunting `SOUL.md` di `~/.soulsteads/home/agents/helper` untuk memberi peran pada agen. Setelah OpenCode terpasang dan Anda sudah login, jalankan dengan `soulsteads --agents-dir "$HOME/.soulsteads/home/agents" run helper`.
+Sunting `SOUL.md` di `~/.soulsteads/home/agents/helper` untuk memberi peran pada agen. Setelah OpenCode terpasang dan Anda sudah login, jalankan dengan `soulsteads run helper`.
 
-Panduan cepat memasang rilis stabil terbaru dari GitHub. Rilis v0.4.0 yang telah diverifikasi sama dengan Homebrew. Untuk v0.4.0, gunakan direktori agen eksplisit di atas; kode sumber saat ini menggunakannya secara bawaan tanpa migrasi atau kembali ke jalur lama. Jalankan `soulsteads --version` untuk memastikan versinya. Rilis ini mendukung impor Hermes yang ditinjau, peluncuran langsung, dan penolakan draf keterampilan. Lihat [panduan instalasi](docs/installation.md) untuk dependensi opsional yang dibutuhkan fitur khusus runtime.
+Periksa instalasi dengan `soulsteads --version`. Mulai v0.4.2, direktori bawaan adalah `~/.soulsteads/home/agents`. Home yang sudah ada tetap di lokasi semula. Lihat [panduan instalasi](docs/installation.md) untuk dependensi opsional.
 
 <a id="create-an-agent"></a>
 [Persyaratan dan cara instalasi lain](docs/installation.md) · [Buat, sunting, dan jalankan Home](docs/home-workflow.md)

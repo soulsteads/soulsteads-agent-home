@@ -282,7 +282,7 @@ def publish_fresh(root, files):
     try:
         with cooperative_lock(root_fd):
             verify_outputs()
-            for index, (relative, text) in enumerate(ordered):
+            for relative, text in ordered:
                 path = Path(relative)
                 parts = path.parts
                 if path.is_absolute() or not parts or ".." in parts:

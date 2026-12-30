@@ -17,6 +17,7 @@ from typing import NoReturn
 
 from . import core, mounts
 from .paths import agents_dir
+from .publication import _identity
 
 MAX_FILE = 2 * 1024 * 1024
 MAX_TOTAL = 64 * 1024 * 1024
@@ -202,19 +203,6 @@ def _yaml(raw, *, allow_aliases=False):
         return value
     except (yaml.YAMLError, UnicodeError, ValueError, TypeError, RecursionError):
         raise ImportErrorSafe("invalid YAML; source details suppressed") from None
-
-
-def _identity(info):
-    return (
-        info.st_dev,
-        info.st_ino,
-        info.st_mode,
-        info.st_uid,
-        info.st_nlink,
-        info.st_size,
-        info.st_mtime_ns,
-        info.st_ctime_ns,
-    )
 
 
 def _absolute(path):

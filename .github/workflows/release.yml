@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   package:
-    if: github.event_name != 'workflow_dispatch' || (github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha)
+    if: github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
     name: Agent Home package (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
