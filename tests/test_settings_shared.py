@@ -20,17 +20,6 @@ class SettingsSharedOwnershipTests(unittest.TestCase):
         native_config.configure_shared(home, {"model": "canonical-model"})
         return home
 
-    @staticmethod
-    def native(home, runtime):
-        paths = {
-            "codex": ".codex/config.toml",
-            "pi": ".pi/settings.json",
-            "claude": ".claude/settings.json",
-            "opencode": "opencode.json",
-        }
-        text = (home / paths[runtime]).read_text()
-        return tomllib.loads(text) if runtime == "codex" else json.loads(text)
-
     def test_preview_rejects_conflicting_owned_model_for_every_runtime(self):
         for runtime in ("codex", "pi", "claude", "opencode"):
             with self.subTest(runtime=runtime):
@@ -56,7 +45,7 @@ class SettingsSharedOwnershipTests(unittest.TestCase):
             ],
         )
         settings.apply_plan(home, plan)
-        native = self.native(home, "codex")
+        native = tomllib.loads((home / ".codex/config.toml").read_text())
         self.assertEqual(native["model"], "canonical-model")
         self.assertEqual(native["custom_native_only"], "kept")
 
@@ -90,7 +79,7 @@ class SettingsSharedOwnershipTests(unittest.TestCase):
             ],
         )
         settings.apply_plan(home, plan)
-        native = self.native(home, "codex")
+        native = tomllib.loads((home / ".codex/config.toml").read_text())
         self.assertEqual(native["mcp_servers"]["canonical"]["command"], "echo")
         self.assertEqual(native["mcp_servers"]["native_only"]["command"], "local-command")
 

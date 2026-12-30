@@ -163,7 +163,7 @@ class SettingsCliBoundaryTests(unittest.TestCase):
         }
         with (
             patch("soulsteads.core.load", return_value={"runtime": "opencode"}),
-            patch("soulsteads.native_config.sync") as sync,
+            patch("soulsteads.native_config.sync"),
             patch(
                 "soulsteads.launch.prepare_launch",
                 return_value=plan,

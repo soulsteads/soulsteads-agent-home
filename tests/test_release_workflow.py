@@ -134,7 +134,6 @@ fi
         installer = COLLECTOR.parent.parent / "install.sh"
         if not installer.is_file():
             self.skipTest("requires Bash installer from source checkout")
-        base = "https://github.com/soulsteads/soulsteads-agent-home"
         bin_dir = self.root / "partial-bin"
         bin_dir.mkdir()
         for cmd in ("git", "wc", "tr", "mktemp", "rm", "cp", "jq", "sha256sum"):
