@@ -21,6 +21,8 @@ Agent Home keeps instructions, reusable skills, and notes in a folder you contro
 
 *The Agent Home CLI switches a sample Home from Pi to Codex without changing its instructions or skills. No agent session is started.*
 
+[Build and test the container image](docs/container-image.md)
+
 ## Why Agent Home?
 
 - **Reuse the way you work.** Give a coding helper a review checklist or a research agent your citation preferences.

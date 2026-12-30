@@ -1,0 +1,18 @@
+# Send only the source and notices used by this image.
+**
+!LICENSE
+!NOTICE
+# Podman needs explicit parent paths for nested Python modules.
+!soulsteads/_platform/*.py
+!soulsteads/project_adapters/*.py
+!soulsteads/*.py
+!soulsteads/assets/**
+!soulsteads/_platform/components.json
+!scripts/container-home
+
+**/.env
+**/.env.*
+**/*.key
+**/*.pem
+**/__pycache__
+**/*.pyc

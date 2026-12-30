@@ -1,0 +1,8 @@
+#!/usr/bin/python3 -I
+# Never import an operator's local modules from the workspace.
+import sys
+
+sys.path.insert(0, "/opt/agent-home")
+from soulsteads.cli import main
+
+raise SystemExit(main())
